@@ -1,0 +1,221 @@
+import { randomUUID } from "node:crypto";
+import { Pool, type PoolClient } from "pg";
+import { bankKey, decryptBankDetails, encryptBankDetails, type BankDetails } from "./wallet-bank";
+import { getCustomer, isWalletAdmin } from "./auth";
+import { getWalletOrderSnapshot } from "./order-history";
+import { listMongoWithdrawals, mongoBackendSelected, readMongoWallet, requestMongoWithdrawal, reviewMongoWithdrawal, syncMongoWalletOrders } from "./wallet-mongo";
+import { localWalletSimulationCustomer } from "./wallet-simulation";
+
+type Snapshot = NonNullable<Awaited<ReturnType<typeof getWalletOrderSnapshot>>>;
+type Withdrawal = {
+  id: string;
+  amount: string;
+  bank_last4: string;
+  status: "pending" | "paid" | "rejected";
+  created_at: Date;
+  approved_at: Date | null;
+  simulation?: boolean;
+};
+
+export type WithdrawalFilter = "queue" | "paid" | "rejected";
+type AdminWithdrawal = Withdrawal & { customer_id: string; customer_name: string | null; transfer_reference: string | null; resolved_at: Date | null };
+type ReviewOperation = "approve" | "reject" | "paid" | "reveal";
+
+let pool: Pool | undefined;
+
+function walletPool() {
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) return;
+  if (!pool) {
+    pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 4_000, statement_timeout: 6_000 });
+    pool.on("error", () => console.warn("Wallet database connection interrupted"));
+  }
+  return pool;
+}
+
+async function transaction<T>(db: Pool, run: (client: PoolClient, checkedAt: number, frozen: boolean) => Promise<T>) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const state = await client.query<{ checked_at: string; frozen: boolean }>("SELECT checked_at, frozen FROM wallet_sync WHERE singleton FOR UPDATE");
+    if (!state.rows.length) throw new Error("Wallet migration required");
+    const result = await run(client, Number(state.rows[0].checked_at), state.rows[0].frozen);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function reconcile(client: PoolClient, snapshot: Snapshot, checkedAt: number) {
+  if (snapshot.checkedAt <= checkedAt) return;
+  await client.query(`
+    INSERT INTO wallet_credits (order_id, customer_id, sale_date, amount)
+    SELECT order_id, customer_id, sale_date, amount
+    FROM jsonb_to_recordset($1::jsonb) AS data(order_id text, customer_id text, sale_date date, amount bigint)
+    WHERE data.amount > 0 OR EXISTS (SELECT 1 FROM wallet_credits WHERE order_id = data.order_id)
+    ON CONFLICT (order_id) DO UPDATE SET
+      disputed = wallet_credits.disputed OR wallet_credits.customer_id <> excluded.customer_id,
+      amount = CASE WHEN wallet_credits.disputed OR wallet_credits.customer_id <> excluded.customer_id
+        THEN 0 ELSE excluded.amount END,
+      sale_date = LEAST(wallet_credits.sale_date, excluded.sale_date)
+  `, [JSON.stringify(snapshot.credits)]);
+  await client.query("UPDATE wallet_credits SET amount = 0, disputed = true WHERE order_id = ANY($1::text[])", [snapshot.disputed]);
+  await client.query(`
+    UPDATE wallet_credits SET amount = 0
+    WHERE amount > 0 AND sale_date >= $1::date AND NOT (order_id = ANY($2::text[]))
+  `, [snapshot.completeFrom, snapshot.credits.map(({ order_id }) => order_id)]);
+  await client.query("UPDATE wallet_sync SET checked_at = $1 WHERE singleton", [snapshot.checkedAt]);
+}
+
+async function balances(client: PoolClient, customerId: string) {
+  const { rows: [totals] } = await client.query<{ available: string; pending: string; paid: string }>(`
+    WITH funds AS (SELECT COALESCE(sum(amount), 0) AS total FROM wallet_credits WHERE customer_id = $1),
+    used AS (
+      SELECT COALESCE(sum(amount) FILTER (WHERE status = 'pending'), 0) AS pending,
+        COALESCE(sum(amount) FILTER (WHERE status = 'paid'), 0) AS paid
+      FROM wallet_withdrawals WHERE customer_id = $1
+    ) SELECT GREATEST(funds.total - used.pending - used.paid, 0)::text AS available,
+      used.pending::text, used.paid::text FROM funds, used
+  `, [customerId]);
+  return totals;
+}
+
+export async function syncWalletOrders() {
+  const snapshot = await getWalletOrderSnapshot(true);
+  if (!snapshot) return false;
+  if (mongoBackendSelected()) return syncMongoWalletOrders(snapshot);
+  const db = walletPool();
+  if (!db) return false;
+  return transaction(db, async (client, checkedAt, frozen) => {
+    if (frozen) return false;
+    await reconcile(client, snapshot, checkedAt);
+    return true;
+  });
+}
+
+export async function readWallet(customerId: string) {
+  if (mongoBackendSelected()) return readMongoWallet(customerId, await getWalletOrderSnapshot());
+  const db = walletPool();
+  if (!db) return null;
+  try {
+    const snapshot = await getWalletOrderSnapshot();
+    return await transaction(db, async (client, checkedAt, frozen) => {
+      if (snapshot && !frozen) await reconcile(client, snapshot, checkedAt);
+      const totals = await balances(client, customerId);
+      const { rows: withdrawals } = await client.query<Withdrawal>(`
+        SELECT id, amount, bank_last4, status, created_at, approved_at FROM wallet_withdrawals
+        WHERE customer_id = $1 ORDER BY created_at DESC, id DESC LIMIT 10
+      `, [customerId]);
+      return { ...totals, withdrawals, canWithdraw: Boolean(!frozen && snapshot && bankKey()) };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function listWithdrawals(filter: WithdrawalFilter, page: number) {
+  if (!isWalletAdmin((await getCustomer())?.cashbackId)) return null;
+  const status = filter === "queue" ? "pending" : filter;
+  if (mongoBackendSelected()) return listMongoWithdrawals(status, page);
+  const db = walletPool();
+  if (!db) return null;
+  const { rows } = await db.query<AdminWithdrawal>(`
+    SELECT id, customer_id, customer_name, amount, bank_last4, status, created_at, approved_at, transfer_reference, resolved_at
+    FROM wallet_withdrawals WHERE status = $1
+    ORDER BY created_at DESC, id DESC LIMIT 26 OFFSET $2
+  `, [status, (page - 1) * 25]);
+  return { entries: rows.slice(0, 25), hasNext: rows.length > 25 };
+}
+
+export async function reviewWithdrawal(id: string, operation: ReviewOperation, reference: string) {
+  const adminId = (await getCustomer())?.cashbackId;
+  if (!adminId || !isWalletAdmin(adminId)) return { kind: "forbidden" } as const;
+  const needsFunding = operation === "approve" || operation === "reveal";
+  const snapshot = needsFunding ? await getWalletOrderSnapshot() : null;
+  if (needsFunding && !snapshot && !localWalletSimulationCustomer()) return { kind: "sync" } as const;
+  if (mongoBackendSelected()) return reviewMongoWithdrawal(adminId, id, operation, reference, snapshot);
+  const db = walletPool();
+  if (!db) return { kind: "unavailable" } as const;
+  try {
+    return await transaction(db, async (client, checkedAt, frozen) => {
+      if (frozen) return { kind: "unavailable" } as const;
+      if (snapshot) await reconcile(client, snapshot, checkedAt);
+      const { rows: [row] } = await client.query<Pick<AdminWithdrawal, "customer_id" | "status" | "approved_at" | "transfer_reference"> & { bank_details: string | null }>(`
+        SELECT customer_id, status, approved_at, bank_details, transfer_reference
+        FROM wallet_withdrawals WHERE id = $1
+      `, [id]);
+      if (!row) return { kind: "changed" } as const;
+      if (operation === "paid" && row.status === "paid" && row.transfer_reference?.toUpperCase() === reference) return { kind: "done" } as const;
+      if (operation === "reject" && row.status === "rejected") return { kind: "done" } as const;
+      if (row.status !== "pending") return { kind: "changed" } as const;
+
+      if (snapshot) {
+        const { rows: [result] } = await client.query<{ covered: boolean }>(`
+          SELECT COALESCE((SELECT sum(amount) FROM wallet_credits WHERE customer_id = $1), 0)
+          >= COALESCE((SELECT sum(amount) FROM wallet_withdrawals WHERE customer_id = $1
+            AND status IN ('pending', 'paid')), 0) AS covered
+        `, [row.customer_id]);
+        if (!result.covered) return { kind: "insufficient" } as const;
+      }
+
+      if (operation === "approve") {
+        await client.query(`UPDATE wallet_withdrawals SET approved_at = now(), approved_by = $2
+          WHERE id = $1 AND approved_at IS NULL`, [id, adminId]);
+        return { kind: "done" } as const;
+      }
+      if (operation === "reveal") {
+        if (!row.approved_at || !row.bank_details) return { kind: "changed" } as const;
+        const key = bankKey();
+        if (!key) return { kind: "unavailable" } as const;
+        return { kind: "bank", details: decryptBankDetails(key, `${row.customer_id}:${id}`, row.bank_details) } as const;
+      }
+      if (operation === "paid") {
+        if (!row.approved_at) return { kind: "changed" } as const;
+        const used = await client.query("SELECT 1 FROM wallet_withdrawals WHERE upper(transfer_reference) = $1", [reference]);
+        if (used.rowCount) return { kind: "duplicate" } as const;
+      }
+
+      await client.query(`UPDATE wallet_withdrawals SET status = $2, transfer_reference = $3,
+        bank_details = NULL, resolved_at = now(), resolved_by = $4 WHERE id = $1`,
+      [id, operation === "paid" ? "paid" : "rejected", operation === "paid" ? reference : null, adminId]);
+      return { kind: "done" } as const;
+    });
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "23505") return { kind: "duplicate" } as const;
+    return { kind: "unavailable" } as const;
+  }
+}
+
+export async function requestWithdrawal(customer: { cashbackId: string; name?: string | null }, requestKey: string, amount: number, details: BankDetails) {
+  const customerId = customer.cashbackId;
+  const customerName = customer.name?.trim() || null;
+  if (mongoBackendSelected()) return requestMongoWithdrawal(customerId, customerName, requestKey, amount, details, await getWalletOrderSnapshot());
+  const db = walletPool();
+  const key = bankKey();
+  if (!db || !key) return "unavailable";
+  const snapshot = await getWalletOrderSnapshot();
+  try {
+    return await transaction(db, async (client, checkedAt, frozen) => {
+      const existing = await client.query("SELECT 1 FROM wallet_withdrawals WHERE customer_id = $1 AND request_key = $2", [customerId, requestKey]);
+      if (existing.rowCount) return "received";
+      if (frozen || !snapshot) return "unavailable";
+      await reconcile(client, snapshot, checkedAt);
+      const { available } = await balances(client, customerId);
+      if (BigInt(amount) > BigInt(available)) return "insufficient";
+
+      const id = randomUUID();
+      const encrypted = encryptBankDetails(key, `${customerId}:${id}`, details);
+      await client.query(`
+        INSERT INTO wallet_withdrawals (id, customer_id, customer_name, request_key, amount, bank_last4, bank_details)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `, [id, customerId, customerName, requestKey, amount, details.accountNumber.slice(-4), encrypted]);
+      return "received";
+    });
+  } catch {
+    return "unavailable";
+  }
+}

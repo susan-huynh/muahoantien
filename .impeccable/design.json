@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T15:39:54.487Z",
+  "title": "Design System: Mua Hoàn Tiền",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Xanh lá đậm"
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Xanh lá khi rê chuột"
+      },
+      "primary-pending": {
+        "role": "primary",
+        "displayName": "Xanh lá khi xử lý"
+      },
+      "green-dark": {
+        "role": "primary",
+        "displayName": "Xanh mực"
+      },
+      "lime": {
+        "role": "primary",
+        "displayName": "Xanh lá nhạt"
+      },
+      "page": {
+        "role": "neutral",
+        "displayName": "Giấy xanh nhẹ"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Giấy ngà"
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Nền trường nhập"
+      },
+      "result": {
+        "role": "neutral",
+        "displayName": "Nền kết quả"
+      },
+      "guide": {
+        "role": "neutral",
+        "displayName": "Nền hướng dẫn"
+      },
+      "platform": {
+        "role": "neutral",
+        "displayName": "Nền nhãn sàn"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Mực chính"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Mực dịu"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Viền giấy"
+      },
+      "field-line": {
+        "role": "neutral",
+        "displayName": "Viền trường"
+      },
+      "guide-line": {
+        "role": "neutral",
+        "displayName": "Viền bước hướng dẫn"
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "Trắng"
+      },
+      "selection": {
+        "role": "primary",
+        "displayName": "Nền văn bản được chọn"
+      },
+      "warning-bg": {
+        "role": "warning",
+        "displayName": "Nền nhãn thử nghiệm"
+      },
+      "warning-text": {
+        "role": "warning",
+        "displayName": "Chữ nhãn thử nghiệm"
+      },
+      "error-bg": {
+        "role": "error",
+        "displayName": "Nền thông báo lỗi"
+      },
+      "error-text": {
+        "role": "error",
+        "displayName": "Chữ và viền lỗi"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Tiêu đề chính",
+        "purpose": "Dùng cho tiêu đề trang."
+      },
+      "headline": {
+        "displayName": "Đầu mục",
+        "purpose": "Dùng cho đầu mục hướng dẫn và dải đầu khung chuyển đổi."
+      },
+      "body": {
+        "displayName": "Nội dung",
+        "purpose": "Dùng cho chữ thông thường và trường nhập."
+      },
+      "label": {
+        "displayName": "Nhãn",
+        "purpose": "Dùng cho tên sàn và trạng thái thử nghiệm."
+      },
+      "action": {
+        "displayName": "Thao tác",
+        "purpose": "Dùng trong nút gửi và hai nút kết quả."
+      },
+      "guide-link": {
+        "displayName": "Điều hướng",
+        "purpose": "Dùng cho liên kết đến hướng dẫn."
+      }
+    },
+    "motion": [
+      {
+        "name": "settle",
+        "value": "550ms cubic-bezier(.2,.75,.3,1)",
+        "purpose": "Phần đầu trang hiện dần và dịch lên 7px."
+      },
+      {
+        "name": "result-in",
+        "value": "350ms ease-out",
+        "purpose": "Vùng kết quả hiện dần và dịch xuống 3px."
+      },
+      {
+        "name": "spin",
+        "value": "750ms linear infinite",
+        "purpose": "Vòng báo đang xử lý trong nút gửi."
+      },
+      {
+        "name": "action-transition",
+        "value": "160ms ease",
+        "purpose": "Đổi màu nút, dịch lên 2px khi rê chuột và xuống 1px khi nhấn."
+      },
+      {
+        "name": "guide-link-underline",
+        "value": "150ms ease",
+        "purpose": "Đổi màu đường gạch dưới khi rê chuột lên liên kết hướng dẫn."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Tắt animation và transition. Các trạng thái tiếp tục hiển thị bằng chữ."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-hero",
+        "value": "52rem"
+      },
+      {
+        "name": "single-column",
+        "value": "44rem"
+      },
+      {
+        "name": "stacked-result-actions",
+        "value": "23rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Nút chính",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Gửi nội dung đã dán hoặc mở trang mua hàng.",
+      "html": "<button type=\"button\" class=\"ds-action ds-primary\">Lấy link hoàn tiền <svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h15m-6-6 6 6-6 6\" /></svg></button>",
+      "css": ".ds-action { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.15rem; padding: .65rem .9rem; border: 1px solid transparent; border-radius: .65rem; font: 700 .9375rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; transition: background-color .16s ease, transform .16s ease; } .ds-action svg { flex: none; } .ds-action:not(:disabled):hover { transform: translateY(-2px); } .ds-action:not(:disabled):active { transform: translateY(1px); } .ds-action:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-action { animation: none !important; transition: none !important; } } .ds-primary { background: var(--green, #22583a); color: #fff; } .ds-primary:hover:not(:disabled) { background: var(--green-hover, #17482e); } .ds-primary:disabled { background: #52745f; cursor: wait; }"
+    },
+    {
+      "name": "Nút viền",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Sao chép link trong vùng kết quả.",
+      "html": "<button type=\"button\" class=\"ds-action ds-secondary\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1Zm6-3V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h1\" /></svg> Sao chép link</button>",
+      "css": ".ds-action { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.15rem; padding: .65rem .9rem; border: 1px solid transparent; border-radius: .65rem; font: 700 .9375rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; transition: background-color .16s ease, transform .16s ease; } .ds-action svg { flex: none; } .ds-action:not(:disabled):hover { transform: translateY(-2px); } .ds-action:not(:disabled):active { transform: translateY(1px); } .ds-action:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-action { animation: none !important; transition: none !important; } } .ds-secondary { border-color: var(--field-line, #718878); background: var(--paper, #fffefa); color: var(--green-dark, #14382a); } .ds-secondary:hover { background: var(--lime, #e8f2d6); }"
+    },
+    {
+      "name": "Nút đang xử lý",
+      "kind": "button",
+      "refersTo": "button-primary-pending",
+      "description": "Vòng xoay và chữ báo tiến trình trong lúc gửi yêu cầu.",
+      "html": "<button type=\"button\" class=\"ds-action ds-primary\" disabled><span class=\"ds-spinner\" aria-hidden=\"true\"></span> Đang xử lý...</button>",
+      "css": ".ds-action { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.15rem; padding: .65rem .9rem; border: 1px solid transparent; border-radius: .65rem; font: 700 .9375rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; transition: background-color .16s ease, transform .16s ease; } .ds-action svg { flex: none; } .ds-action:not(:disabled):hover { transform: translateY(-2px); } .ds-action:not(:disabled):active { transform: translateY(1px); } .ds-action:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-action { animation: none !important; transition: none !important; } } .ds-primary { background: var(--green, #22583a); color: #fff; } .ds-primary:hover:not(:disabled) { background: var(--green-hover, #17482e); } .ds-primary:disabled { background: #52745f; cursor: wait; } .ds-spinner { width: 1rem; height: 1rem; border: 2px solid #ffffff60; border-top-color: #fff; border-radius: 100%; animation: ds-spin .75s linear infinite; } @keyframes ds-spin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .ds-spinner { animation: none !important; transition: none !important; } }"
+    },
+    {
+      "name": "Trường dán link",
+      "kind": "input",
+      "refersTo": "product-field",
+      "description": "Nhận URL hoặc cả đoạn chia sẻ từ sàn.",
+      "html": "<div class=\"ds-field\"><label for=\"ds-product-link\">Link sản phẩm hoặc đoạn chia sẻ</label><p id=\"ds-product-link-hint\">Bạn có thể dán nguyên nội dung đã sao chép từ sàn.</p><textarea id=\"ds-product-link\" aria-describedby=\"ds-product-link-hint\" rows=\"3\" placeholder=\"https://…\" required></textarea></div>",
+      "css": ".ds-field { color: var(--ink, #183229); font: 400 1rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; } .ds-field label { display: block; font-weight: 700; } .ds-field p { margin: .25rem 0 1rem; color: var(--muted, #3f5146); font-size: .875rem; } .ds-field textarea { box-sizing: border-box; display: block; width: 100%; min-height: 7.25rem; padding: .95rem; resize: vertical; border: 1px solid var(--field-line, #718878); border-radius: .7rem; background: #f7faf4; color: var(--ink, #183229); caret-color: var(--green, #22583a); font: inherit; } .ds-field textarea::placeholder { color: var(--muted, #3f5146); } .ds-field textarea[aria-invalid=\"true\"] { border-color: var(--error-text, #942f25); } .ds-field textarea:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; }"
+    },
+    {
+      "name": "Liên kết hướng dẫn",
+      "kind": "nav",
+      "refersTo": "guide-link",
+      "description": "Dẫn tới các bước sử dụng trên cùng trang.",
+      "html": "<a class=\"ds-guide-link\" href=\"#cach-su-dung\">Cách sử dụng <svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14m-6-6 6 6 6-6\" /></svg></a>",
+      "css": ".ds-guide-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; color: var(--green-dark, #14382a); font: 600 .875rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: .25em; transition: text-decoration-color .15s ease; } .ds-guide-link:hover { text-decoration-color: currentColor; } .ds-guide-link svg { flex: none; } .ds-guide-link:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; } @media (max-width: 23rem) { .ds-guide-link { font-size: .75rem; } } @media (prefers-reduced-motion: reduce) { .ds-guide-link { animation: none !important; transition: none !important; } }"
+    },
+    {
+      "name": "Nhãn sàn",
+      "kind": "chip",
+      "refersTo": "platform-label",
+      "description": "Hiển thị sàn đã nhận diện trong kết quả.",
+      "html": "<span class=\"ds-label ds-platform\">Shopee</span>",
+      "css": ".ds-label { padding: .2rem .55rem; border-radius: 4rem; font: 600 .75rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; } .ds-platform { background: #dcecd7; color: var(--green-dark, #14382a); } .ds-mock { background: var(--warning-bg, #f9ecd0); color: var(--warning-text, #644719); }"
+    },
+    {
+      "name": "Nhãn thử nghiệm",
+      "kind": "chip",
+      "refersTo": "mock-label",
+      "description": "Đánh dấu rõ link được tạo ở chế độ thử nghiệm.",
+      "html": "<span class=\"ds-label ds-mock\">Chế độ thử nghiệm</span>",
+      "css": ".ds-label { padding: .2rem .55rem; border-radius: 4rem; font: 600 .75rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; } .ds-platform { background: #dcecd7; color: var(--green-dark, #14382a); } .ds-mock { background: var(--warning-bg, #f9ecd0); color: var(--warning-text, #644719); }"
+    },
+    {
+      "name": "Khung chuyển đổi",
+      "kind": "card",
+      "refersTo": "converter",
+      "description": "Dải tiêu đề và đường kẻ nét đứt bao quanh form trên nền giấy ngà.",
+      "html": "<section class=\"ds-converter\" aria-labelledby=\"ds-converter-title\"><header class=\"ds-converter-head\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5\" /></svg><h2 id=\"ds-converter-title\">Chuyển đổi link</h2></header><div class=\"ds-converter-form\"><div class=\"ds-field\"><label for=\"ds-converter-url\">Link sản phẩm hoặc đoạn chia sẻ</label><p id=\"ds-converter-url-hint\">Bạn có thể dán nguyên nội dung đã sao chép từ sàn.</p><textarea id=\"ds-converter-url\" aria-describedby=\"ds-converter-url-hint\" rows=\"3\" placeholder=\"https://…\" required></textarea></div><button type=\"button\" class=\"ds-action ds-primary\">Lấy link hoàn tiền <svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h15m-6-6 6 6-6 6\" /></svg></button></div></section>",
+      "css": ".ds-converter { min-width: 0; background: var(--paper, #fffefa); border: 1px solid var(--line, #cdddce); border-radius: 1rem; } .ds-converter-head { box-sizing: border-box; display: flex; align-items: center; gap: .75rem; min-height: 4.5rem; padding: 1rem clamp(1.1rem, 3.5vw, 2rem); border-radius: calc(1rem - 1px) calc(1rem - 1px) 0 0; border-bottom: 1px dashed var(--field-line, #718878); background: var(--lime, #e8f2d6); color: var(--green-dark, #14382a); } .ds-converter-head svg { flex: none; } .ds-converter-head h2 { margin: 0; font: 700 clamp(1.125rem, 2.2vw, 1.45rem)/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; letter-spacing: -.03em; } .ds-converter-form { padding: clamp(1.1rem, 3.5vw, 2rem); } .ds-converter-form > .ds-action { width: 100%; margin-top: 1rem; } .ds-field { color: var(--ink, #183229); font: 400 1rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; } .ds-field label { display: block; font-weight: 700; } .ds-field p { margin: .25rem 0 1rem; color: var(--muted, #3f5146); font-size: .875rem; } .ds-field textarea { box-sizing: border-box; display: block; width: 100%; min-height: 7.25rem; padding: .95rem; resize: vertical; border: 1px solid var(--field-line, #718878); border-radius: .7rem; background: #f7faf4; color: var(--ink, #183229); caret-color: var(--green, #22583a); font: inherit; } .ds-field textarea::placeholder { color: var(--muted, #3f5146); } .ds-field textarea[aria-invalid=\"true\"] { border-color: var(--error-text, #942f25); } .ds-field textarea:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; } .ds-action { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.15rem; padding: .65rem .9rem; border: 1px solid transparent; border-radius: .65rem; font: 700 .9375rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; transition: background-color .16s ease, transform .16s ease; } .ds-action svg { flex: none; } .ds-action:not(:disabled):hover { transform: translateY(-2px); } .ds-action:not(:disabled):active { transform: translateY(1px); } .ds-action:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-action { animation: none !important; transition: none !important; } } .ds-primary { background: var(--green, #22583a); color: #fff; } .ds-primary:hover:not(:disabled) { background: var(--green-hover, #17482e); } .ds-primary:disabled { background: #52745f; cursor: wait; }"
+    },
+    {
+      "name": "Thông báo lỗi",
+      "kind": "custom",
+      "refersTo": "error-message",
+      "description": "Hiển thị nguyên nhân hoặc thao tác tiếp theo bên dưới trường.",
+      "html": "<p class=\"ds-error\" role=\"alert\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 11v5m0-8h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z\" /></svg> Hãy dán link sản phẩm hoặc đoạn chia sẻ để tiếp tục.</p>",
+      "css": ".ds-error { display: flex; align-items: start; gap: .6rem; margin: .8rem 0 0; padding: .75rem; border-radius: .55rem; background: var(--error-bg, #fff0ed); color: var(--error-text, #942f25); font: 400 .875rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; } .ds-error svg { flex: none; }"
+    },
+    {
+      "name": "Vùng kết quả",
+      "kind": "custom",
+      "refersTo": "result",
+      "description": "Hiển thị link mới, trạng thái thử nghiệm và các cách tiếp tục.",
+      "html": "<section class=\"ds-result\" aria-labelledby=\"ds-result-title\"><div class=\"ds-result-heading\"><h3 id=\"ds-result-title\">Link đã tạo</h3><span class=\"ds-label ds-platform\">Shopee</span><span class=\"ds-label ds-mock\">Chế độ thử nghiệm</span></div><code>https://mock.aff/shopee?sub1=guest&amp;url=https%3A%2F%2Fshopee.vn%2Fproduct%2F123%2F456</code><p>Link thử nghiệm chỉ dùng để kiểm tra. Nút Mua ngay sẽ mở link gốc.</p><div class=\"ds-result-actions\"><button type=\"button\" class=\"ds-action ds-secondary\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1Zm6-3V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h1\" /></svg> Sao chép link</button><a class=\"ds-action ds-primary\" href=\"https://shopee.vn/product/123/456\" target=\"_blank\" rel=\"noopener noreferrer\">Mua ngay <svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13 5h6v6m0-6-8 8m6 0v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5\" /></svg></a></div></section>",
+      "css": ".ds-result { padding: 1.35rem clamp(1.1rem, 3.5vw, 2rem) clamp(1.1rem, 3.5vw, 2rem); border-top: 1px dashed var(--field-line, #718878); border-radius: 0 0 calc(1rem - 1px) calc(1rem - 1px); background: #f0f6e9; color: var(--ink, #183229); font: 400 1rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; animation: ds-result-in .35s ease-out both; } .ds-result-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .ds-result-heading h3 { margin: 0; font-size: inherit; font-weight: 700; } .ds-result code { display: block; margin-block: .8rem; padding: .75rem; overflow-wrap: anywhere; border: 1px solid var(--line, #cdddce); border-radius: .55rem; background: var(--paper, #fffefa); color: var(--green-dark, #14382a); font-size: .875rem; } .ds-result p { margin: 0; color: var(--muted, #3f5146); font-size: .8125rem; } .ds-result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: 1rem; } @media (max-width: 23rem) { .ds-result-actions { grid-template-columns: 1fr; } } @keyframes ds-result-in { from { opacity: .75; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } } @media (prefers-reduced-motion: reduce) { .ds-result { animation: none !important; transition: none !important; } } .ds-label { padding: .2rem .55rem; border-radius: 4rem; font: 600 .75rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; } .ds-platform { background: #dcecd7; color: var(--green-dark, #14382a); } .ds-mock { background: var(--warning-bg, #f9ecd0); color: var(--warning-text, #644719); } .ds-action { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.15rem; padding: .65rem .9rem; border: 1px solid transparent; border-radius: .65rem; font: 700 .9375rem/1.55 \"Be Vietnam Pro\", system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; transition: background-color .16s ease, transform .16s ease; } .ds-action svg { flex: none; } .ds-action:not(:disabled):hover { transform: translateY(-2px); } .ds-action:not(:disabled):active { transform: translateY(1px); } .ds-action:focus-visible { outline: 3px solid var(--green, #22583a); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-action { animation: none !important; transition: none !important; } } .ds-primary { background: var(--green, #22583a); color: #fff; } .ds-primary:hover:not(:disabled) { background: var(--green-hover, #17482e); } .ds-primary:disabled { background: #52745f; cursor: wait; } .ds-secondary { border-color: var(--field-line, #718878); background: var(--paper, #fffefa); color: var(--green-dark, #14382a); } .ds-secondary:hover { background: var(--lime, #e8f2d6); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Nhãn bưu gửi",
+    "overview": "Nền giấy ngả xanh, mực xanh đậm và đường kẻ mảnh gợi một nhãn bưu gửi. Dải tiêu đề của khung và đường kẻ nét đứt giúp mắt tìm thấy vùng nhập và phần xác nhận.\n\nKhoảng trống quanh khung làm nổi bật thao tác chính. Nhãn trường, tên thao tác và thông báo trạng thái đều dùng câu tiếng Việt ngắn, với kiểu chữ hỗ trợ đầy đủ dấu.",
+    "keyCharacteristics": [
+      "Nền giấy ngả xanh và chữ xanh đậm.",
+      "Dải tiêu đề sáng, đường phân cách mảnh và các góc bo vừa phải.",
+      "Trạng thái thể hiện bằng lời, đi cùng màu hoặc biểu tượng."
+    ],
+    "dos": [
+      "Do Dùng đường kẻ và sắc nền để phân vùng trong cùng một khung.",
+      "Do Giữ nhãn trường, gợi ý và phản hồi gần thao tác liên quan.",
+      "Do Dùng chữ và viền focus rõ cho các trạng thái tương tác."
+    ],
+    "donts": [
+      "Don't Dùng riêng màu sắc để báo lỗi hoặc đánh dấu link thử nghiệm.",
+      "Don't Cố định URL kết quả trên một dòng."
+    ]
+  }
+}
