@@ -2,7 +2,8 @@
 /.next/
 /next-env.d.ts
 /*.tsbuildinfo
-/.env*
+.env*
+env.example
 /.taste-skill/
 /.playwright-mcp/
 /.impeccable/review/

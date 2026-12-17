@@ -2,17 +2,26 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cashbackPercent } from "@/lib/order-history";
 import { getSupportEmail } from "@/lib/support-mail";
+import { SiteHeader } from "../site-header";
 
-export const metadata: Metadata = { title: "Chính sách hoàn tiền và bảo mật | Mua Hoàn Tiền" };
+export const metadata: Metadata = { title: "Chính sách hoàn tiền và bảo mật | Ví Vui" };
 export const dynamic = "force-dynamic";
 
 export default function PolicyPage() {
   const email = getSupportEmail();
 
   return (
-    <main className="account-main member-main policy-main wrap">
+    <>
+    <SiteHeader />
+    <main className="account-main member-main policy-main wrap" id="main-content" tabIndex={-1}>
       <Link className="guide-link account-back" href="/">Về trang chủ</Link>
       <h1>Chính sách hoàn tiền và bảo mật</h1>
+      <nav className="section-links" aria-label="Nội dung chính sách">
+        <a href="#hoan-tien">Điều kiện hoàn tiền</a>
+        <a href="#rut-tien">Rút tiền</a>
+        <a href="#bao-mat">Dữ liệu cá nhân</a>
+        <a href="#lien-he">Liên hệ</a>
+      </nav>
       <div className="converter converter-form policy-content">
         <section id="hoan-tien" aria-labelledby="policy-cashback">
           <h2 id="policy-cashback">Điều kiện hoàn tiền</h2>
@@ -45,5 +54,6 @@ export default function PolicyPage() {
         </section>
       </div>
     </main>
+    </>
   );
 }

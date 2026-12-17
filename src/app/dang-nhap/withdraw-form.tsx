@@ -73,7 +73,7 @@ export function WithdrawForm({ requestKey, available, availability, simulation }
           <button className="action primary-action" type="submit" aria-busy={pending} disabled={pending || !bankId}>{pending ? "Đang gửi…" : simulation ? "Gửi yêu cầu thử" : "Gửi yêu cầu rút tiền"}</button>
         </form>
       )}
-      {result !== "idle" && <p role={result === "received" ? "status" : "alert"} className={result === "received" ? "wallet-note wallet-feedback" : "error-message wallet-feedback"}>{messages[result]}</p>}
+      {result !== "idle" && <p role={result === "received" ? "status" : "alert"} className={result === "received" ? "success-message wallet-feedback" : "error-message wallet-feedback"}>{messages[result]}</p>}
     </div>
   );
 }

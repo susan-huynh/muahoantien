@@ -1,17 +1,69 @@
-import Link from "next/link";
+"use client";
 
-export function AdminMenu({ active }: { active: "withdrawals" | "accounts" }) {
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+
+const destinations = [
+  { id: "withdrawals", href: "/quan-tri/rut-tien", label: "Yêu cầu rút tiền",
+    icon: "M4 7V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1M4 7h16v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm11 7h4" },
+  { id: "accounts", href: "/quan-tri/tai-khoan", label: "Quản lý tài khoản",
+    icon: "M14 19v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-3.9M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm4-3.4a3.5 3.5 0 0 1 0 6.8" },
+] as const;
+
+export function AdminMenu({ active }: { active: (typeof destinations)[number]["id"] }) {
+  const menuRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+
+    function dismissOutside(event: PointerEvent) {
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    }
+
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || !menu?.open) return;
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }
+
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, []);
+
   return (
     <nav className="admin-navigation" aria-label="Điều hướng quản trị">
-      <details>
-        <summary className="action secondary-action">
-          <span className="admin-menu-icon" aria-hidden="true" />
+      <details ref={menuRef}>
+        <summary className="action secondary-action admin-menu-toggle">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
           Menu quản trị
+          <svg className="admin-menu-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
         </summary>
         <ul>
-          <li><Link href="/quan-tri/rut-tien" aria-current={active === "withdrawals" ? "page" : undefined}>Yêu cầu rút tiền</Link></li>
-          <li><Link href="/quan-tri/tai-khoan" aria-current={active === "accounts" ? "page" : undefined}>Quản lý tài khoản</Link></li>
-          <li><Link href="/dang-nhap">Về tài khoản của tôi</Link></li>
+          {destinations.map(({ id, href, label, icon }) => (
+            <li key={id}>
+              <Link href={href} aria-current={active === id ? "page" : undefined}
+                onClick={() => { if (menuRef.current) menuRef.current.open = false; }}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={icon} />
+                </svg>
+                {label}
+                {active === id && (
+                  <svg className="admin-menu-current" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m5 12 4 4L19 6" />
+                  </svg>
+                )}
+              </Link>
+            </li>
+          ))}
         </ul>
       </details>
     </nav>

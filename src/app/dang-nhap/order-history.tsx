@@ -136,9 +136,12 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
       ) : (
         <div className="order-state">
           <p className="order-state-title">{history.partial ? "Chưa thấy đơn trong phần đã tải" : selectedMonth ? "Chưa có đơn hàng trong tháng này" : "Chưa có đơn hàng được ghi nhận"}</p>
-          {selectedMonth ? <p>Chọn tháng khác hoặc xem tất cả các tháng để tìm đơn hàng.</p> : (
+          {selectedMonth ? (
+            <Link prefetch={false} href={pageHref(1)} className="action secondary-action">Xem tất cả các tháng</Link>
+          ) : (
             <p>Hãy tạo link sau khi đăng nhập và mua qua link đó. Đơn sẽ hiện ở đây khi được ghi nhận cho tài khoản của bạn.</p>
           )}
+          {!selectedMonth && !history.partial && <Link href="/" className="action secondary-action">Tạo link hoàn tiền</Link>}
         </div>
       )}
     </>

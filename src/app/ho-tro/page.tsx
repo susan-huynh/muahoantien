@@ -5,8 +5,9 @@ import { getCustomer, googleLoginEnabled } from "@/lib/auth";
 import { getSupportDelivery, getSupportEmail } from "@/lib/support-mail";
 import { AccountAction } from "../dang-nhap/account-action";
 import { SupportForm } from "./support-form";
+import { SiteHeader } from "../site-header";
 
-export const metadata: Metadata = { title: "Hỗ trợ đơn hàng | Mua Hoàn Tiền" };
+export const metadata: Metadata = { title: "Hỗ trợ đơn hàng | Ví Vui" };
 export const dynamic = "force-dynamic";
 
 export default async function SupportPage() {
@@ -15,13 +16,17 @@ export default async function SupportPage() {
   const email = getSupportEmail();
 
   return (
-    <main className="account-main wrap">
+    <>
+    <SiteHeader signedIn={Boolean(customer)} />
+    <main className="account-main support-main wrap" id="main-content" tabIndex={-1}>
       <Link className="guide-link account-back" href={customer ? "/dang-nhap" : "/"}>
         {customer ? "Về Tài khoản" : "Về trang chủ"}
       </Link>
+      <h1 id="support-title" className="page-title">Hỗ trợ đơn hàng</h1>
       <section className="converter" aria-labelledby="support-title">
-        <div className="converter-head"><h1 id="support-title">Hỗ trợ đơn hàng</h1></div>
-        {customer && delivery ? <SupportForm requestId={randomUUID()} simulation={delivery.mode === "simulation"} /> : (
+        {customer && delivery ? (
+          <SupportForm requestId={randomUUID()} simulation={delivery.mode === "simulation"} replyEmail={customer.email} />
+        ) : (
           <div className="converter-form account-content">
             {!delivery ? <p>Form hỗ trợ hiện chưa sẵn sàng.</p> : <p>Đăng nhập bằng Google để gửi yêu cầu về đơn bị thiếu hoặc khoản hoàn chậm.</p>}
             {!customer && delivery && googleLoginEnabled && <AccountAction callbackUrl="/ho-tro" />}
@@ -30,5 +35,6 @@ export default async function SupportPage() {
         )}
       </section>
     </main>
+    </>
   );
 }

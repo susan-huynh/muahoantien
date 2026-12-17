@@ -47,7 +47,7 @@ export function ReviewControls({ id, approved, simulation }: { id: string; appro
       {!approved && (
         <form action={dispatch}>
           <input type="hidden" name="id" value={id} />
-          <button className="action secondary-action" type="submit" name="operation" value="approve" disabled={pending}>
+          <button className="action primary-action" type="submit" name="operation" value="approve" disabled={pending} aria-busy={pending}>
             {pending ? "Đang xử lý…" : "Duyệt yêu cầu"}
           </button>
         </form>
@@ -74,7 +74,7 @@ export function ReviewControls({ id, approved, simulation }: { id: string; appro
           </form>
         </details>
       )}
-      <details className="admin-review">
+      <details className="admin-review admin-review-reject">
         <summary>Từ chối yêu cầu</summary>
         <form action={dispatch}>
           <input type="hidden" name="id" value={id} />
@@ -84,7 +84,7 @@ export function ReviewControls({ id, approved, simulation }: { id: string; appro
         </form>
       </details>
       {result.kind !== "idle" && result.kind !== "bank" && (
-        <p role={result.kind === "done" ? "status" : "alert"} className={result.kind === "done" ? "wallet-note" : "error-message"}>{messages[result.kind]}</p>
+        <p role={result.kind === "done" ? "status" : "alert"} className={result.kind === "done" ? "success-message" : "error-message"}>{messages[result.kind]}</p>
       )}
     </div>
   );

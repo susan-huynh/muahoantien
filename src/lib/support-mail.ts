@@ -30,9 +30,9 @@ export async function sendSupportMail(delivery: Delivery, request: {
   if (delivery.mode === "simulation") return "simulated" as const;
   const replyTo = emailAddress(request.replyTo);
   const payload = {
-    from: `Mua Hoàn Tiền <${delivery.from}>`,
+    from: `Ví Vui <${delivery.from}>`,
     to: [delivery.to],
-    subject: `[Mua Hoàn Tiền] ${request.topic} · ${request.marketplace} · ${request.orderId}`,
+    subject: `[Ví Vui] ${request.topic} · ${request.marketplace} · ${request.orderId}`,
     text: `Vấn đề: ${request.topic}\nSàn: ${request.marketplace}\nMã đơn: ${request.orderId}\n\n${request.message}`,
     ...(replyTo ? { reply_to: [replyTo] } : {}),
   };

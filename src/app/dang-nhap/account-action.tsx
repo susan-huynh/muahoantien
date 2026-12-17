@@ -27,7 +27,7 @@ export function AccountAction({ signedIn, callbackUrl = "/" }: { signedIn?: bool
   const pendingLabel = signedIn ? "Đang đăng xuất…" : "Đang mở Google…";
   return (
     <div className="account-action">
-      <button type="button" disabled={pending} className="action primary-action" onClick={() => void submit()}>
+      <button type="button" disabled={pending} className={signedIn ? "action secondary-action" : "action primary-action"} onClick={() => void submit()}>
         {pending ? pendingLabel : label}
       </button>
       {failed && <p className="error-message" role="alert">Không kết nối được với dịch vụ. Vui lòng thử lại.</p>}

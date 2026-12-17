@@ -12,7 +12,7 @@ export async function WalletPanel({ customerId }: { customerId: string }) {
   const wallet = await readWallet(customerId);
   const simulation = localWalletSimulationCustomer() === customerId;
   return (
-    <section className="converter wallet-card" aria-labelledby="wallet-title" id="vi-hoan-tien">
+    <section className="converter wallet-card" aria-labelledby="wallet-title" id="vi-hoan-tien" tabIndex={-1}>
       <div className="converter-head"><h2 id="wallet-title">Số dư hoàn tiền</h2></div>
       <div className="converter-form wallet-body">
         {!wallet ? <p className="wallet-note" role="status">Ví hoàn tiền hiện chưa sẵn sàng.</p> : (

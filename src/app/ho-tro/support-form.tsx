@@ -14,7 +14,9 @@ const messages: Record<Exclude<SupportResult, "idle" | "sent" | "simulated">, st
   failed: "Chưa xác nhận được việc gửi. Nội dung vẫn ở trong form để bạn thử lại.",
 };
 
-export function SupportForm({ requestId, simulation }: { requestId: string; simulation: boolean }) {
+export function SupportForm({ requestId, simulation, replyEmail }: {
+  requestId: string; simulation: boolean; replyEmail?: string | null;
+}) {
   const [result, action, pending] = useActionState(submitSupport, "idle" as SupportResult);
   const [topic, setTopic] = useState("");
   const [platform, setPlatform] = useState("");
@@ -24,7 +26,7 @@ export function SupportForm({ requestId, simulation }: { requestId: string; simu
   if (result === "sent" || result === "simulated") {
     return (
       <div className="converter-form support-content">
-        <p role="status">{result === "sent"
+        <p className="success-message" role="status">{result === "sent"
           ? "Đã gửi yêu cầu. Bộ phận hỗ trợ sẽ phản hồi qua email đăng nhập của bạn."
           : "Đã kiểm tra yêu cầu mô phỏng. Chế độ thử không gửi email."}</p>
         <Link className="guide-link" href="/dang-nhap">Về Tài khoản</Link>
@@ -33,7 +35,7 @@ export function SupportForm({ requestId, simulation }: { requestId: string; simu
   }
 
   return (
-    <form action={action} className="converter-form support-content">
+    <form action={action} className="converter-form support-content support-form" aria-busy={pending}>
       <input type="hidden" name="requestId" value={requestId} />
       {simulation && <p className="wallet-note">Chế độ thử trên localhost. Yêu cầu được kiểm tra tại chỗ.</p>}
       <div className="withdraw-field">
@@ -52,14 +54,20 @@ export function SupportForm({ requestId, simulation }: { requestId: string; simu
       </div>
       <div className="withdraw-field">
         <label htmlFor="support-order">Mã đơn hàng</label>
-        <input id="support-order" name="orderId" autoComplete="off" maxLength={64} required value={orderId}
+        <input id="support-order" name="orderId" autoComplete="off" maxLength={64} required value={orderId} aria-describedby="support-order-hint"
           onChange={event => setOrderId(event.target.value)} />
+        <p id="support-order-hint" className="wallet-note">Bạn có thể tìm mã trong lịch sử đơn hàng của sàn mua hàng.</p>
       </div>
       <div className="withdraw-field">
         <label htmlFor="support-message">Nội dung</label>
-        <textarea id="support-message" name="message" rows={5} maxLength={supportMessageLimit} required value={message}
+        <textarea id="support-message" name="message" rows={5} maxLength={supportMessageLimit} required value={message} aria-describedby="support-message-limit"
           onChange={event => setMessage(event.target.value)} />
+        <div className="support-input-meta">
+          <span id="support-message-limit" className="wallet-note">Tối đa {supportMessageLimit.toLocaleString("vi-VN")} ký tự</span>
+          <span className="wallet-note support-character-count" aria-hidden="true">{message.length.toLocaleString("vi-VN")} / {supportMessageLimit.toLocaleString("vi-VN")}</span>
+        </div>
       </div>
+      {!simulation && replyEmail && <p className="wallet-note support-reply">Phản hồi sẽ được gửi đến <strong>{replyEmail}</strong>.</p>}
       {result !== "idle" && <p className="error-message" role="alert">{messages[result]}</p>}
       <button type="submit" className="action primary-action" disabled={pending} aria-busy={pending}>{pending ? "Đang gửi…" : "Gửi yêu cầu hỗ trợ"}</button>
     </form>

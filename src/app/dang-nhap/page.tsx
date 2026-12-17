@@ -4,10 +4,13 @@ import { Suspense } from "react";
 import { getCustomer, googleLoginEnabled, isWalletAdmin } from "@/lib/auth";
 import { cashbackPercent, ORDER_HISTORY_DAYS } from "@/lib/order-history";
 import { AccountAction } from "./account-action";
+import { AccountSections } from "./account-sections";
+import { ProfileAvatar } from "./profile-avatar";
 import { OrderHistory } from "./order-history";
 import { WalletPanel } from "./wallet-panel";
+import { SiteHeader } from "../site-header";
 
-export const metadata: Metadata = { title: "Tài khoản | Mua Hoàn Tiền", robots: { index: false } };
+export const metadata: Metadata = { title: "Tài khoản | Ví Vui", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 export default async function AccountPage({
@@ -17,18 +20,23 @@ export default async function AccountPage({
 }) {
   const [customer, params] = await Promise.all([getCustomer(), searchParams]);
   if (customer) {
+    const displayName = customer.name?.trim() || "Tài khoản Google";
     const ordersPage = typeof params.ordersPage === "string" && /^[1-9][0-9]{0,3}$/.test(params.ordersPage)
       ? Number(params.ordersPage)
       : 1;
     return (
-      <main className="account-main member-main wrap">
+      <>
+      <SiteHeader accountPage />
+      <main className="account-main member-main wrap" id="main-content" tabIndex={-1}>
         <Link className="guide-link account-back" href="/">Về trang tạo link</Link>
         <h1>Tài khoản của bạn</h1>
-        <Suspense fallback={<p className="wallet-loading" role="status">Đang tải số dư hoàn tiền…</p>}>
-          <WalletPanel customerId={customer.cashbackId} />
-        </Suspense>
-        <div className="member-layout">
-          <section className="converter order-card" id="lich-su-don" aria-labelledby="orders-title">
+        <AccountSections panels={{
+          "vi-hoan-tien": (
+            <Suspense fallback={<p id="vi-hoan-tien" className="wallet-loading" role="status" tabIndex={-1}>Đang tải số dư hoàn tiền…</p>}>
+              <WalletPanel customerId={customer.cashbackId} />
+            </Suspense>
+          ),
+          "lich-su-don": <section className="converter order-card" id="lich-su-don" aria-labelledby="orders-title" tabIndex={-1}>
             <header className="converter-head order-card-header">
               <h2 id="orders-title">Lịch sử đơn hàng</h2>
               <p>{ORDER_HISTORY_DAYS} ngày gần đây</p>
@@ -38,22 +46,23 @@ export default async function AccountPage({
                 requestedMonth={typeof params.ordersMonth === "string" ? params.ordersMonth : undefined} />
             </Suspense>
             <p className="order-footnote">Đơn đủ điều kiện từ Shopee, Lazada và TikTok Shop được hoàn {cashbackPercent()}% hoa hồng ghi nhận. Số tiền dự kiến có thể thay đổi sau khi đối soát.</p>
-          </section>
-          <section className="converter member-profile" aria-labelledby="profile-title">
-            <div className="converter-head flex items-center">
-              <h2 id="profile-title">Thông tin tài khoản</h2>
-            </div>
-            <div className="converter-form account-content">
-              <p className="account-name">{customer.name?.trim() || "Tài khoản Google"}</p>
+          </section>,
+          "thong-tin-tai-khoan": <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
+            <div className="profile-cover" aria-hidden="true" />
+            <div className="profile-details">
+              <ProfileAvatar name={displayName} image={customer.image} />
+              <h2 id="profile-title">{displayName}</h2>
+              {customer.email && <p>{customer.email}</p>}
               <nav className="account-links" aria-label="Tiện ích tài khoản">
-                <Link className="guide-link" href="/ho-tro">Hỗ trợ đơn hàng</Link>
-                {isWalletAdmin(customer.cashbackId) && <Link className="guide-link" href="/quan-tri/rut-tien" prefetch={false}>Quản trị rút tiền</Link>}
+                <Link className="action primary-action" href="/ho-tro">Hỗ trợ đơn hàng</Link>
+                {isWalletAdmin(customer.cashbackId) && <Link className="action secondary-action" href="/quan-tri/rut-tien" prefetch={false}>Quản trị rút tiền</Link>}
+                <AccountAction signedIn />
               </nav>
-              <AccountAction signedIn />
             </div>
-          </section>
-        </div>
+          </section>,
+        }} />
       </main>
+      </>
     );
   }
 
@@ -62,20 +71,23 @@ export default async function AccountPage({
     : "Không hoàn tất được đăng nhập Google. Vui lòng thử lại.";
 
   return (
-    <main className="account-main wrap">
+    <>
+    <SiteHeader accountPage />
+    <main className="account-main access-main wrap" id="main-content" tabIndex={-1}>
       <Link className="guide-link account-back" href="/">Về trang tạo link</Link>
-      <div className="converter account-card">
-        <div className="converter-head flex items-center">
-          <h1>Đăng nhập</h1>
-        </div>
-        <div className="converter-form account-content">
+      <section className="access-layout" aria-labelledby="sign-in-title">
+        <div className="access-intro">
+          <h1 id="sign-in-title">Đăng nhập</h1>
           <p>Đăng nhập trước khi tạo link để theo dõi đơn hàng và tiền hoàn trong tài khoản.</p>
+        </div>
+        <div className="converter converter-form account-content access-card">
           {params.error && googleLoginEnabled && <p className="error-message" role="alert">{loginError}</p>}
           {googleLoginEnabled
             ? <AccountAction />
             : <p className="error-message" role="status">Đăng nhập Google chưa sẵn sàng. Bạn vẫn có thể tạo link với tư cách khách.</p>}
         </div>
-      </div>
+      </section>
     </main>
+    </>
   );
 }

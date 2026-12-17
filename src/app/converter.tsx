@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PLATFORM_NAMES as platforms, type ConvertRequest, type ConvertResult } from "@/types/affiliate";
+import { SiteHeader } from "./site-header";
 
 const steps = [
-  ["Đăng nhập và tạo link", "Dán link sản phẩm từ sàn rồi chọn Lấy link hoàn tiền."],
-  ["Mua qua link vừa tạo", "Đặt hàng từ link mới và theo dõi đơn trong mục Tài khoản."],
-  ["Nhận hoàn tiền và rút", "Khi tiền vào ví, chọn Rút tiền về ngân hàng trong mục Tài khoản."],
-];
+  ["link", "Tạo link hoàn tiền", "Đăng nhập, dán link sản phẩm và lấy link hoàn tiền của bạn."],
+  ["external", "Mua qua link mới", "Đặt hàng qua link vừa tạo. Xem tiến độ trong mục Đơn hàng."],
+  ["check", "Nhận tiền vào ví", "Sau khi đối soát, tiền được cộng vào ví. Bạn có thể yêu cầu rút về ngân hàng."],
+] as const;
+const supportedPlatforms = Object.values(platforms);
+const platformList = new Intl.ListFormat("vi").format(supportedPlatforms);
 
 const iconPaths = {
   link: "M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5",
   arrow: "M4 12h15m-6-6 6 6-6 6",
-  down: "M12 5v14m-6-6 6 6 6-6",
   external: "M13 5h6v6m0-6-8 8m6 0v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5",
   copy: "M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1Zm6-3V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h1",
   check: "m5 12 4 4L19 6",
@@ -48,6 +50,12 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
     setInvalidInput(false);
     setResult(null);
     setCopyState("idle");
+  }
+
+  function startNewLink() {
+    setInput("");
+    resetFeedback();
+    inputRef.current?.focus();
   }
 
   async function convert(event: FormEvent<HTMLFormElement>) {
@@ -108,113 +116,101 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
 
   return (
     <>
-      <a className="skip-link" href="#converter">Đến phần chuyển đổi</a>
-      <header className="site-header">
-        <div className="wrap flex items-center justify-between gap-3">
-          <span className="brand flex items-center gap-2.5">
-            <span className="brand-mark"><Icon name="link" /></span>
-            Mua Hoàn Tiền
-          </span>
-          <nav aria-label="Điều hướng chính" className="header-actions flex items-center">
-            <a className="guide-link flex items-center gap-2" href="#cach-su-dung">
-              Cách sử dụng <Icon name="down" />
-            </a>
-            <Link className="guide-link account-link" href="/dang-nhap">
-              {signedIn ? "Tài khoản" : "Đăng nhập"}
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader signedIn={signedIn} home />
 
-      <main>
+      <main className="home-main">
         <section className="hero" aria-labelledby="page-title" data-enter>
-          <div className="wrap hero-layout">
-            <div className="intro">
-              <h1 id="page-title">Đổi link<br className="desktop-break" /> mua hàng</h1>
-              <p className="intro-copy">Dán link sản phẩm hoặc cả đoạn chia sẻ để tạo link hoàn tiền cho lần mua của bạn.</p>
-              <div className="marketplaces">
-                <p className="marketplaces-label">3 sàn được hỗ trợ</p>
-                <ul className="flex flex-wrap items-center" aria-label="Các sàn được hỗ trợ">
-                  {Object.values(platforms).map((name) => <li key={name}>{name}</li>)}
-                </ul>
-              </div>
-            </div>
-
-            <div className="converter app-frame" id="converter" tabIndex={-1}>
-              <div className="converter-head flex items-center gap-3">
-                <Icon name="link" />
-                <h2>Chuyển đổi link</h2>
-              </div>
-              <form className="booking-form converter-form" onSubmit={convert} aria-busy={pending} noValidate>
-                <label htmlFor="product-link">Link sản phẩm hoặc đoạn chia sẻ</label>
-                <p id="link-hint">Bạn có thể dán nguyên nội dung đã sao chép từ sàn.</p>
-                <textarea
-                  ref={inputRef}
-                  id="product-link"
-                  name="url"
-                  rows={3}
-                  maxLength={8192}
-                  autoComplete="off"
-                  spellCheck={false}
-                  readOnly={pending}
-                  required
-                  aria-invalid={invalidInput}
-                  aria-describedby={error ? "link-hint convert-error" : "link-hint"}
-                  placeholder="https://…"
-                  value={input}
-                  onChange={(event) => { setInput(event.target.value); resetFeedback(); }}
-                />
-                {error && <p className="error-message" id="convert-error" role="alert"><Icon name="info" />{error}</p>}
-                <button type="submit" disabled={pending} className="action primary-action">
-                  {pending ? <span className="spinner" aria-hidden="true" /> : null}
-                  {pending ? "Đang xử lý..." : "Lấy link hoàn tiền"}
-                  {!pending && <Icon name="arrow" />}
-                </button>
-                <p className="account-hint">
-                  {signedIn
-                    ? "Link thật sẽ gắn mã tài khoản của bạn."
-                    : <><Link href="/dang-nhap">Đăng nhập</Link> trước khi tạo link để gắn mã tài khoản.</>}
+          <div className="wrap">
+            <div className="hero-text">
+              <div className="intro">
+                <h1 id="page-title">Mua sắm thả ga, <span>tiền về vui ví.</span></h1>
+                <p className="intro-copy">Dán link sản phẩm để tạo link hoàn tiền. Theo dõi đơn hàng và tiền hoàn trong Tài khoản.</p>
+                <p className="marketplaces">
+                  Hỗ trợ {supportedPlatforms.length} sàn mua sắm
+                  <strong>{platformList}</strong>
                 </p>
-              </form>
-              <p className="sr-only" role="status">{pending ? "Đang xử lý link" : result ? "Đã tạo link" : ""}</p>
+                <a href="#cach-su-dung" className="guide-link mobile-guide">Cách sử dụng</a>
+              </div>
 
-              {result && (
-                <div className="result" aria-labelledby="result-title" role="region">
-                  <div className="result-heading flex flex-wrap items-center gap-x-2 gap-y-2">
-                    <h3 id="result-title">Link đã tạo</h3>
-                    <span className="platform-label">{platforms[result.platform]}</span>
-                    {result.isMock && <span className="mock-label">Chế độ thử nghiệm</span>}
-                    {!result.isMock && (
-                      <span className="platform-label">{result.accountLinked ? "Đã gắn tài khoản" : "Link khách"}</span>
-                    )}
-                  </div>
-                  <code id="affiliate-url">{result.affiliateUrl}</code>
-                  {result.isMock && <p className="mock-note">Link thử nghiệm chỉ dùng để kiểm tra. Nút Mua ngay sẽ mở link gốc.</p>}
-                  <div className="result-actions">
-                    <button type="button" className="action secondary-action" onClick={() => void copyLink(result.affiliateUrl)}>
-                      <Icon name={copyState === "copied" ? "check" : "copy"} />
-                      {copyState === "copied" ? "Đã sao chép!" : "Sao chép link"}
-                    </button>
-                    <a className="action primary-action" href={result.isMock ? result.originalUrl : result.affiliateUrl} target="_blank" rel="noopener noreferrer">
-                      Mua ngay <Icon name="external" />
-                    </a>
-                  </div>
-                  <p className={copyState === "manual" ? "copy-note" : "sr-only"} role="status">
-                    {copyState === "manual" ? "Hãy sao chép phần link đã được chọn." : copyState === "copied" ? "Đã sao chép link." : ""}
-                  </p>
+              <div className="converter app-frame" id="converter" role="region" aria-labelledby="converter-title" tabIndex={-1}>
+                <div className="converter-head flex items-center gap-3" data-ui>
+                  <Icon name="link" />
+                  <p className="converter-title" id="converter-title">Chuyển đổi link</p>
                 </div>
-              )}
+                <form className="booking-form converter-form" onSubmit={convert} aria-busy={pending} noValidate>
+                  <div className="converter-input" data-ui>
+                    <label htmlFor="product-link">Link sản phẩm hoặc đoạn chia sẻ</label>
+                    <textarea
+                      ref={inputRef}
+                      id="product-link"
+                      name="url"
+                      rows={3}
+                      maxLength={8192}
+                      autoComplete="off"
+                      spellCheck={false}
+                      readOnly={pending}
+                      required
+                      aria-invalid={invalidInput}
+                      aria-describedby={error ? "convert-error" : undefined}
+                      placeholder="https://…"
+                      value={input}
+                      onChange={(event) => { setInput(event.target.value); resetFeedback(); }}
+                    />
+                  </div>
+                  {error && <p className="error-message" id="convert-error" role="alert"><Icon name="info" />{error}</p>}
+                  <button type="submit" disabled={pending} aria-busy={pending} className="action primary-action">
+                    {pending ? <span className="spinner" aria-hidden="true" /> : null}
+                    {pending ? "Đang xử lý..." : "Lấy link hoàn tiền"}
+                    {!pending && <Icon name="arrow" />}
+                  </button>
+                  <p className="account-hint">
+                    {signedIn
+                      ? "Link thật sẽ gắn mã tài khoản của bạn."
+                      : <><Link href="/dang-nhap">Đăng nhập</Link> trước khi tạo link để gắn mã tài khoản.</>}
+                  </p>
+                </form>
+                <p className="sr-only" role="status">{pending ? "Đang xử lý link" : result ? "Đã tạo link" : ""}</p>
+
+                {result && (
+                  <div className="result" aria-labelledby="result-title" role="region">
+                    <div className="result-heading">
+                      <div>
+                        <h3 id="result-title">Link đã tạo</h3>
+                        <p className="result-context">
+                          {platforms[result.platform]}{!result.isMock && (result.accountLinked ? " · Đã gắn tài khoản" : " · Link khách")}
+                        </p>
+                      </div>
+                      {result.isMock && <span className="mock-label">Chế độ thử nghiệm</span>}
+                    </div>
+                    <code id="affiliate-url">{result.affiliateUrl}</code>
+                    {result.isMock && <p className="mock-note">Link thử nghiệm chỉ dùng để kiểm tra. Nút Mua ngay sẽ mở link gốc.</p>}
+                    <div className="result-actions">
+                      <button type="button" className="action secondary-action" onClick={() => void copyLink(result.affiliateUrl)}>
+                        <Icon name={copyState === "copied" ? "check" : "copy"} />
+                        {copyState === "copied" ? "Đã sao chép!" : "Sao chép link"}
+                      </button>
+                      <a className="action primary-action" href={result.isMock ? result.originalUrl : result.affiliateUrl} target="_blank" rel="noopener noreferrer">
+                        Mua ngay <Icon name="external" />
+                      </a>
+                    </div>
+                    <p className={copyState === "manual" ? "copy-note" : "sr-only"} role="status">
+                      {copyState === "manual" ? "Hãy sao chép phần link đã được chọn." : copyState === "copied" ? "Đã sao chép link." : ""}
+                    </p>
+                    <button type="button" className="guide-link result-reset" onClick={startNewLink}>Tạo link khác</button>
+                  </div>
+                )}
+            </div>
             </div>
           </div>
         </section>
 
         <section className="guide" id="cach-su-dung" aria-labelledby="guide-title">
-          <div className="wrap">
+          <div className="wrap guide-content">
             <h2 id="guide-title">Cách sử dụng và nhận hoàn tiền</h2>
-            <ol className="steps">
-              {steps.map(([title, description], index) => (
+            <ol className="steps" data-scroll-moment="cashback-path">
+              {steps.map(([icon, title, description]) => (
                 <li key={title}>
-                  <span className="step-number" aria-hidden="true">{index + 1}</span>
+                  <span className="step-icon"><Icon name={icon} /></span>
                   <div>
                     <h3>{title}</h3>
                     <p>{description}</p>
@@ -222,15 +218,34 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
                 </li>
               ))}
             </ol>
-            <p className="guide-timing"><strong>Khi nào nhận tiền?</strong> Đơn đủ điều kiện từ Shopee, Lazada và TikTok Shop được cộng vào ví sau khi đối soát. Nếu đơn vừa được duyệt, hãy mở lại Tài khoản sau khoảng 1 phút để kiểm tra. Chuyển khoản ngân hàng được xử lý thủ công, thời gian nhận tùy ngân hàng và lịch xử lý.</p>
+            <p className="guide-timing">Nếu đơn vừa được duyệt, hãy kiểm tra ví sau khoảng 1 phút. Thời gian nhận chuyển khoản tùy ngân hàng và lịch xử lý.</p>
           </div>
         </section>
       </main>
 
-      <footer className="site-footer">
+      <footer className="site-footer closing">
         <div className="wrap footer-content">
-          <p>Tạo link là bước ghi nhận lượt giới thiệu. Mục Tài khoản hiển thị lịch sử đối soát các đơn được ghi nhận từ Shopee, Lazada và TikTok Shop.</p>
-          <Link className="guide-link" href="/chinh-sach">Chính sách hoàn tiền và bảo mật</Link>
+          <div className="footer-call">
+            <div className="footer-invite">
+              <p className="footer-title">Đã có link sản phẩm?</p>
+              <a className="action primary-action" href="#converter">Lấy link hoàn tiền <Icon name="arrow" /></a>
+            </div>
+            <nav className="footer-links" aria-label="Trợ giúp và chính sách">
+              <Link href="/ho-tro">
+                <strong>Hỗ trợ đơn hàng</strong>
+                <span>Gửi thông tin đơn hàng để được hỗ trợ.</span>
+                <Icon name="arrow" />
+              </Link>
+              <Link href="/chinh-sach">
+                <strong>Chính sách hoàn tiền và bảo mật</strong>
+                <span>Xem điều kiện nhận tiền và cách dữ liệu được sử dụng.</span>
+                <Icon name="arrow" />
+              </Link>
+            </nav>
+          </div>
+          <div className="footer-legal">
+            <Link href="/" className="guide-link footer-brand">Ví Vui</Link>
+          </div>
         </div>
       </footer>
     </>

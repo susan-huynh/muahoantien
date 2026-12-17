@@ -84,13 +84,14 @@ export function BankPicker({ bankId, onChange }: { bankId: string; onChange: (ba
       </button>
       {open && (
         <div className="bank-popup" id="withdraw-bank-options">
-          <input ref={search} type="search" aria-label="Tìm ngân hàng" placeholder="Tìm theo tên ngân hàng" value={query}
+          <input ref={search} type="search" aria-label="Tìm ngân hàng" aria-describedby="withdraw-bank-help" placeholder="Tên hoặc mã ngân hàng" value={query}
             onChange={event => setQuery(event.target.value)} />
+          <p id="withdraw-bank-help" className="sr-only">Dùng phím mũi tên để chuyển giữa các ngân hàng. Nhấn Enter để chọn hoặc Escape để đóng.</p>
           {filtered.length ? (
             <ul className="bank-options" role="list">
-              {filtered.map(bank => (
+              {filtered.map((bank, index) => (
                 <li key={bank.bin}>
-                  <button type="button" className="bank-option" data-bank-option tabIndex={-1} aria-pressed={bank.bin === bankId}
+                  <button type="button" className="bank-option" data-bank-option tabIndex={index === 0 ? 0 : -1} aria-pressed={bank.bin === bankId}
                     onClick={() => choose(bank)}>
                     <BankLogo bank={bank} />
                     <span><strong>{bank.shortName}</strong><small>{bank.name}</small></span>

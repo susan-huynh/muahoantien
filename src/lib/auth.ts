@@ -53,7 +53,7 @@ export async function getCustomer() {
   if (!googleLoginEnabled) return null;
   const session = await getServerSession(authOptions);
   const user = session?.user;
-  return user?.cashbackId ? { cashbackId: user.cashbackId, name: user.name, email: user.email } : null;
+  return user?.cashbackId ? { cashbackId: user.cashbackId, name: user.name, email: user.email, image: user.image } : null;
 }
 
 export function isWalletAdmin(customerId?: string) {

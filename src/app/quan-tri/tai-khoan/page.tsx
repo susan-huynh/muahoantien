@@ -3,15 +3,18 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCustomer, isWalletAdmin } from "@/lib/auth";
 import { accountPageSize, listCustomerAccounts, listCustomerWithdrawalHistory } from "@/lib/customer-accounts";
+import { customerCodeSearchTerm } from "@/lib/customer-code";
 import { isCustomerTrackingId } from "@/lib/tiktok-attribution";
 import { readWalletReview } from "@/lib/wallet";
 import { AdminMenu } from "../admin-menu";
+import { CustomerCodeLabel } from "../customer-code-label";
+import { SiteHeader } from "../../site-header";
 
 const route = "/quan-tri/tai-khoan";
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 const time = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
-export const metadata: Metadata = { title: "Quản lý tài khoản | Mua Hoàn Tiền", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Quản lý tài khoản | Ví Vui", robots: { index: false, follow: false } };
 
 export default async function CustomerAccounts({ searchParams }: {
   searchParams: Promise<{ customer?: string | string[]; page?: string | string[]; listPage?: string | string[]; q?: string | string[] }>;
@@ -27,12 +30,18 @@ export default async function CustomerAccounts({ searchParams }: {
   const listPage = typeof params.listPage === "string" && /^[1-9][0-9]{0,3}$/.test(params.listPage) ? Number(params.listPage) : 1;
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const [accounts, wallet, history] = await Promise.all([
-    listCustomerAccounts(page, id, id ? "" : search).catch(() => null),
+    listCustomerAccounts(page, id, id ? "" : customerCodeSearchTerm(search)).catch(() => null),
     id ? readWalletReview(id, false).catch(() => null) : null,
     id ? listCustomerWithdrawalHistory(id, page).catch(() => null) : null,
   ]);
   const account = accounts?.[0];
   if (id && accounts && !account) notFound();
+  const name = account?.name?.trim();
+  const profileName = name || account?.email || "Hồ sơ khách hàng";
+  const initials = name
+    ? name.split(/\s+/).filter((_, index, parts) => index === 0 || index === parts.length - 1)
+      .map(part => Array.from(part)[0]).join("").toLocaleUpperCase("vi")
+    : account?.email?.slice(0, 1).toLocaleUpperCase("vi") || "KH";
   const hasNext = (id ? history?.length ?? 0 : accounts?.length ?? 0) > accountPageSize;
   const query: Record<string, string> = search ? { q: search } : {};
   const pageLink = (n: number) => `${route}?${new URLSearchParams({
@@ -42,42 +51,73 @@ export default async function CustomerAccounts({ searchParams }: {
   const listLink = listQuery.size ? `${route}?${listQuery}` : route;
 
   return (
-    <main className="account-main member-main admin-main wrap">
-      <AdminMenu active="accounts" />
-      <h1>{id ? "Hồ sơ khách hàng" : "Quản lý tài khoản"}</h1>
+    <>
+    <SiteHeader signedIn />
+    <main className="account-main member-main admin-main wrap" id="main-content" tabIndex={-1}>
+      <div className="page-toolbar">
+        {id ? (
+          <Link className="guide-link admin-profile-back" href={listLink}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m12 5-7 7 7 7M5 12h14" />
+            </svg>
+            Danh sách tài khoản
+          </Link>
+        ) : <h1 className="page-title">Quản lý tài khoản</h1>}
+        <AdminMenu active="accounts" />
+      </div>
       {id ? (
         <>
-          <Link className="guide-link account-back" href={listLink}>Về danh sách tài khoản</Link>
+          <section className="converter admin-profile" aria-labelledby="customer-name">
+            <div className="admin-profile-identity">
+              <span className="admin-profile-initials" aria-hidden="true">{initials}</span>
+              <div>
+                <h1 id="customer-name">{profileName}</h1>
+                {name && account?.email && <p>{account.email}</p>}
+              </div>
+            </div>
+            <div className="admin-profile-details">
+              <CustomerCodeLabel id={id} />
+              <dl>
+                <dt>Đăng nhập gần nhất</dt>
+                <dd>{account?.last_login
+                  ? <time dateTime={account.last_login.toISOString()}>{time.format(account.last_login)}</time>
+                  : "Chưa ghi nhận"}</dd>
+              </dl>
+            </div>
+          </section>
           <section className="converter admin-account-section" aria-labelledby="customer-wallet">
-            <h2 id="customer-wallet">{account?.name || account?.email || "Tài khoản khách hàng"}</h2>
-            {account?.name && account.email && <p>{account.email}</p>}
-            <p>Mã khách hàng <code>{id}</code></p>
-            <p>{account?.last_login ? `Đăng nhập gần nhất ${time.format(account.last_login)}` : "Chưa ghi nhận lần đăng nhập."}</p>
+            <h2 id="customer-wallet">Ví hoàn tiền</h2>
             {wallet ? (
               <>
-              <p className="wallet-note">
-                {wallet.simulation && "Số dư mô phỏng. "}
-                {wallet.checkedAt > 0 ? `Đồng bộ ví lần cuối ${time.format(wallet.checkedAt)}` : "Chưa ghi nhận lần đồng bộ ví."}
-              </p>
-              <dl className="admin-wallet-totals">
-                <div><dt>Còn khả dụng</dt><dd className="admin-amount">{money.format(BigInt(wallet.available))}</dd></div>
-                <div><dt>Hoàn tiền đã ghi nhận</dt><dd>{money.format(BigInt(wallet.total))}</dd></div>
-                <div><dt>Đang giữ</dt><dd>{money.format(BigInt(wallet.pending))}</dd></div>
-                <div><dt>Đã chi trả</dt><dd>{money.format(BigInt(wallet.paid))}</dd></div>
-              </dl>
+                <p className="wallet-note">
+                  {wallet.simulation && "Số dư mô phỏng. "}
+                  {wallet.checkedAt > 0 ? `Đồng bộ ví lần cuối ${time.format(wallet.checkedAt)}` : "Chưa ghi nhận lần đồng bộ ví."}
+                </p>
+                <dl className="admin-wallet-totals">
+                  <div className="admin-wallet-available"><dt>Còn khả dụng</dt><dd>{money.format(BigInt(wallet.available))}</dd></div>
+                  <div><dt>Hoàn tiền đã ghi nhận</dt><dd>{money.format(BigInt(wallet.total))}</dd></div>
+                  <div><dt>Đang giữ</dt><dd>{money.format(BigInt(wallet.pending))}</dd></div>
+                  <div><dt>Đã chi trả</dt><dd>{money.format(BigInt(wallet.paid))}</dd></div>
+                </dl>
               </>
             ) : <p role="alert">Chưa tải được số dư ví. Hãy thử tải lại trang.</p>}
           </section>
           <section className="converter admin-account-section" aria-labelledby="customer-history">
             <h2 id="customer-history">Lịch sử rút tiền</h2>
             {!history ? <p role="alert">Chưa tải được lịch sử. Hãy thử tải lại trang.</p> : history.length === 0 ? <p>Không có yêu cầu rút tiền trên trang này.</p> : (
-              <ul className="admin-account-list">
+              <ul className="admin-account-list admin-withdrawal-history">
                 {history.slice(0, accountPageSize).map(entry => (
                   <li key={entry.id}>
-                    <strong>{money.format(BigInt(entry.amount))}</strong>
-                    <span>{entry.status === "paid" ? "Đã chi trả" : entry.status === "rejected" ? "Đã từ chối" : entry.approved_at ? "Chờ chuyển khoản" : "Chờ duyệt"}{entry.simulation && " · Mô phỏng"}</span>
-                    <time dateTime={entry.created_at.toISOString()}>{time.format(entry.created_at)}</time>
-                    <code>{entry.id}</code>
+                    <div className="admin-history-reference">
+                      <time dateTime={entry.created_at.toISOString()}>{time.format(entry.created_at)}</time>
+                      <p>Mã yêu cầu <code>{entry.id}</code></p>
+                    </div>
+                    <div className="admin-history-result">
+                      <strong className="admin-amount">{money.format(BigInt(entry.amount))}</strong>
+                      <span className="order-status" data-status={entry.status === "paid" ? "confirmed" : entry.status}>
+                        {entry.status === "paid" ? "Đã chi trả" : entry.status === "rejected" ? "Đã từ chối" : entry.approved_at ? "Chờ chuyển khoản" : "Chờ duyệt"}{entry.simulation && " · Mô phỏng"}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -94,14 +134,29 @@ export default async function CustomerAccounts({ searchParams }: {
             <button className="action secondary-action" type="submit">Tìm kiếm</button>
             {search && <Link className="guide-link" href={route}>Xóa bộ lọc</Link>}
           </form>
-          {!accounts ? <p role="alert">Chưa tải được danh sách tài khoản. Hãy thử tải lại trang.</p> : accounts.length === 0 ? <p>{search ? "Không tìm thấy khách hàng phù hợp." : "Chưa có tài khoản được ghi nhận trên trang này."}</p> : (
-            <ul className="admin-account-list">
+          {!accounts ? (
+            <div className="account-list-feedback">
+              <p role="alert">Chưa tải được danh sách tài khoản.</p>
+              <a className="action secondary-action" href={pageLink(page)}>Tải lại danh sách</a>
+            </div>
+          ) : accounts.length === 0 ? (
+            <div className="account-list-feedback">
+              <p>{search ? "Không tìm thấy khách hàng phù hợp." : "Chưa có tài khoản được ghi nhận trên trang này."}</p>
+              {search && <p className="wallet-note">Thử tìm theo một phần tên, email hoặc mã khách hàng.</p>}
+            </div>
+          ) : (
+            <ul className="admin-account-list admin-customer-directory">
               {accounts.slice(0, accountPageSize).map(entry => (
                 <li key={entry.id}>
-                  <Link className="guide-link admin-customer-link" href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}`}>{entry.name || entry.email || entry.id}</Link>
-                  {entry.name && entry.email && <span>{entry.email}</span>}
-                  {(entry.name || entry.email) && <code>{entry.id}</code>}
-                  <span>{entry.last_login ? `Đăng nhập gần nhất ${time.format(entry.last_login)}` : "Chưa ghi nhận lần đăng nhập."}</span>
+                  <div>
+                    <Link className="guide-link admin-customer-link" href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}`}>{entry.name || entry.email || "Xem hồ sơ khách hàng"}</Link>
+                    {entry.name && entry.email && <p>{entry.email}</p>}
+                  </div>
+                  <CustomerCodeLabel id={entry.id} />
+                  <dl className="admin-customer-login">
+                    <dt>Đăng nhập gần nhất</dt>
+                    <dd>{entry.last_login ? <time dateTime={entry.last_login.toISOString()}>{time.format(entry.last_login)}</time> : "Chưa ghi nhận"}</dd>
+                  </dl>
                 </li>
               ))}
             </ul>
@@ -118,5 +173,6 @@ export default async function CustomerAccounts({ searchParams }: {
         </nav>
       )}
     </main>
+    </>
   );
 }
