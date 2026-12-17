@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCustomer, isWalletAdmin } from "@/lib/auth";
-import { listWithdrawals, type WithdrawalFilter } from "@/lib/wallet";
+import { listWithdrawals, readWalletReview, type WithdrawalFilter } from "@/lib/wallet";
 import { localWalletSimulationCustomer } from "@/lib/wallet-simulation";
 import { ReviewControls } from "./review-controls";
+import { AdminMenu } from "../admin-menu";
 
 const route = "/quan-tri/rut-tien";
 const tabs: Record<WithdrawalFilter, string> = { queue: "Cần xử lý", paid: "Đã chi trả", rejected: "Đã từ chối" };
@@ -19,7 +20,7 @@ function listHref(filter: WithdrawalFilter, page = 1) {
 }
 
 export default async function WithdrawalAdmin({ searchParams }: {
-  searchParams: Promise<{ filter?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<{ filter?: string | string[]; page?: string | string[]; review?: string | string[] }>;
 }) {
   const customer = await getCustomer();
   if (!customer) redirect("/dang-nhap");
@@ -29,11 +30,13 @@ export default async function WithdrawalAdmin({ searchParams }: {
   const filter = params.filter === "paid" || params.filter === "rejected" ? params.filter : "queue";
   const page = typeof params.page === "string" && /^[1-9][0-9]{0,3}$/.test(params.page) ? Number(params.page) : 1;
   const data = await listWithdrawals(filter, page).catch(() => null);
+  const selected = data?.entries.find(entry => entry.id === params.review);
+  const review = selected ? await readWalletReview(selected.customer_id).catch(() => null) : null;
   const simulation = Boolean(localWalletSimulationCustomer());
 
   return (
     <main className="account-main member-main admin-main wrap">
-      <Link className="guide-link account-back" href="/dang-nhap">Về Tài khoản</Link>
+      <AdminMenu active="withdrawals" />
       <h1>Quản trị rút tiền</h1>
       {simulation && <p className="wallet-note">Chế độ mô phỏng trên localhost. Trang chỉ hiển thị yêu cầu thử.</p>}
       <section className="converter" aria-label="Danh sách yêu cầu rút tiền">
@@ -58,11 +61,36 @@ export default async function WithdrawalAdmin({ searchParams }: {
                         <p><time dateTime={entry.created_at.toISOString()}>{time.format(entry.created_at)}</time></p>
                         <p>Mã yêu cầu <code>{entry.id}</code></p>
                         <p>Khách {name || "chưa lưu tên"} · TK •••• {entry.bank_last4}</p>
+                        <p>Mã khách hàng <Link className="guide-link" href={`/quan-tri/tai-khoan?customer=${encodeURIComponent(entry.customer_id)}`}><code>{entry.customer_id}</code></Link></p>
                         <span className="order-status" data-status={entry.status === "paid" || approved && entry.status === "pending" ? "confirmed" : entry.status}>
                           {label}{simulation && " · Mô phỏng"}
                         </span>
                         {entry.transfer_reference && <p>Mã giao dịch <code>{entry.transfer_reference}</code></p>}
                         {entry.resolved_at && <p>Xử lý lúc {time.format(entry.resolved_at)}</p>}
+                        {entry.id === selected?.id ? (
+                          <>
+                            <Link className="guide-link" href={listHref(filter, page)} prefetch={false}>Ẩn đối soát ví</Link>
+                            {review ? (
+                              <section aria-label="Đối soát ví">
+                                <p>Hoàn tiền đã ghi nhận <strong>{money.format(BigInt(review.total))}</strong></p>
+                                <p>Tổng đang giữ <strong>{money.format(BigInt(review.pending))}</strong></p>
+                                {entry.status === "pending" && <p>Trong đó, yêu cầu này giữ {money.format(BigInt(entry.amount))}</p>}
+                                <p>Đã chi trả <strong>{money.format(BigInt(review.paid))}</strong></p>
+                                <p>Còn khả dụng <strong>{money.format(BigInt(review.available))}</strong></p>
+                                {entry.status === "pending" && <p>{review.covered ? "Số tiền đã ghi nhận đủ để bảo đảm các khoản đã giữ và đã chi." : "Số tiền đã ghi nhận không đủ để bảo đảm các khoản đã giữ và đã chi."}</p>}
+                                <p>{review.checkedAt > 0 ? `Đồng bộ ví lần cuối ${time.format(review.checkedAt)}` : "Chưa có lần đồng bộ ví được ghi nhận."}</p>
+                                {review.credits.length > 0 && (
+                                  <details>
+                                    <summary>Đơn đã ghi nhận gần đây, tối đa 10 đơn</summary>
+                                    <ul>{review.credits.map(credit => (
+                                      <li key={credit.id}><code>{credit.id}</code> · {money.format(BigInt(credit.amount))}</li>
+                                    ))}</ul>
+                                  </details>
+                                )}
+                              </section>
+                            ) : <p role="alert">Chưa tải được số liệu đối soát ví.</p>}
+                          </>
+                        ) : <Link className="guide-link" href={`${listHref(filter, page)}&review=${encodeURIComponent(entry.id)}`} prefetch={false}>Xem đối soát ví</Link>}
                       </div>
                       {entry.status === "pending" && <ReviewControls key={`${entry.id}:${approved}`} id={entry.id} approved={approved} simulation={simulation} />}
                     </li>

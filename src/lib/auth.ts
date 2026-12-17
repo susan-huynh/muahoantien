@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getServerSession, type NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
+import { recordCustomerLogin } from "./customer-accounts";
 import { isCustomerTrackingId } from "./tiktok-attribution";
 
 const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
@@ -23,13 +24,19 @@ export const authOptions: NextAuthOptions = {
     signIn({ account, profile }) {
       return account?.provider === "google" && profile?.email_verified === true;
     },
-    jwt({ token, account }) {
+    async jwt({ token, account }) {
       if (account?.provider === "google" && account.providerAccountId) {
         // Derive a stable tracking identifier without sharing the Google ID with the partner.
         const hash = createHash("sha256")
           .update("mua-hoan-tien:google:" + account.providerAccountId)
           .digest("hex");
-        token.cashbackId = "mht_" + hash.slice(0, 32);
+        const cashbackId = "mht_" + hash.slice(0, 32);
+        token.cashbackId = cashbackId;
+        if (token.email) {
+          await recordCustomerLogin(cashbackId, token.name ?? null, token.email).catch(() => {
+            console.warn("Could not record customer login");
+          });
+        }
       }
       return token;
     },

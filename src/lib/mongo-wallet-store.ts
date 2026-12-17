@@ -48,6 +48,7 @@ export function openMongoWallet(uri: string, database = "muahoantien") {
   const db = client.db(database);
   return {
     client,
+    accounts: db.collection<{ _id: string; name: string | null; email: string; last_login: Date }>("wallet_accounts"),
     credits: db.collection<Credit>("wallet_credits"),
     withdrawals: db.collection<Withdrawal>("wallet_withdrawals"),
     state: db.collection<WalletState>("wallet_sync"),
@@ -119,7 +120,8 @@ export async function mongoBalances(store: MongoWallet, session: ClientSession, 
     else paid += row.amount.toBigInt();
   }
   const remaining = total - pending - paid;
-  return { available: remaining > BigInt(0) ? remaining.toString() : "0", pending: pending.toString(), paid: paid.toString(), covered: remaining >= BigInt(0) };
+  return { total: total.toString(), available: remaining > BigInt(0) ? remaining.toString() : "0",
+    pending: pending.toString(), paid: paid.toString(), covered: remaining >= BigInt(0) };
 }
 
 export async function resolveMongoWithdrawal(store: MongoWallet, session: ClientSession, id: string,

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { Pool, type PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
+import { walletPool } from "./wallet-db";
 import { bankKey, decryptBankDetails, encryptBankDetails, type BankDetails } from "./wallet-bank";
 import { getCustomer, isWalletAdmin } from "./auth";
 import { getWalletOrderSnapshot } from "./order-history";
-import { listMongoWithdrawals, mongoBackendSelected, readMongoWallet, requestMongoWithdrawal, reviewMongoWithdrawal, syncMongoWalletOrders } from "./wallet-mongo";
+import { listMongoWithdrawals, mongoBackendSelected, readMongoWallet, readMongoWalletReview, requestMongoWithdrawal, reviewMongoWithdrawal, syncMongoWalletOrders } from "./wallet-mongo";
 import { localWalletSimulationCustomer } from "./wallet-simulation";
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof getWalletOrderSnapshot>>>;
@@ -20,18 +21,6 @@ type Withdrawal = {
 export type WithdrawalFilter = "queue" | "paid" | "rejected";
 type AdminWithdrawal = Withdrawal & { customer_id: string; customer_name: string | null; transfer_reference: string | null; resolved_at: Date | null };
 type ReviewOperation = "approve" | "reject" | "paid" | "reveal";
-
-let pool: Pool | undefined;
-
-function walletPool() {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) return;
-  if (!pool) {
-    pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 4_000, statement_timeout: 6_000 });
-    pool.on("error", () => console.warn("Wallet database connection interrupted"));
-  }
-  return pool;
-}
 
 async function transaction<T>(db: Pool, run: (client: PoolClient, checkedAt: number, frozen: boolean) => Promise<T>) {
   const client = await db.connect();
@@ -72,14 +61,15 @@ async function reconcile(client: PoolClient, snapshot: Snapshot, checkedAt: numb
 }
 
 async function balances(client: PoolClient, customerId: string) {
-  const { rows: [totals] } = await client.query<{ available: string; pending: string; paid: string }>(`
+  const { rows: [totals] } = await client.query<{ total: string; available: string; pending: string; paid: string; covered: boolean }>(`
     WITH funds AS (SELECT COALESCE(sum(amount), 0) AS total FROM wallet_credits WHERE customer_id = $1),
     used AS (
       SELECT COALESCE(sum(amount) FILTER (WHERE status = 'pending'), 0) AS pending,
         COALESCE(sum(amount) FILTER (WHERE status = 'paid'), 0) AS paid
       FROM wallet_withdrawals WHERE customer_id = $1
     ) SELECT GREATEST(funds.total - used.pending - used.paid, 0)::text AS available,
-      used.pending::text, used.paid::text FROM funds, used
+      funds.total::text, used.pending::text, used.paid::text,
+      funds.total >= used.pending + used.paid AS covered FROM funds, used
   `, [customerId]);
   return totals;
 }
@@ -129,6 +119,21 @@ export async function listWithdrawals(filter: WithdrawalFilter, page: number) {
     ORDER BY created_at DESC, id DESC LIMIT 26 OFFSET $2
   `, [status, (page - 1) * 25]);
   return { entries: rows.slice(0, 25), hasNext: rows.length > 25 };
+}
+
+export async function readWalletReview(customerId: string) {
+  if (!isWalletAdmin((await getCustomer())?.cashbackId)) return null;
+  if (mongoBackendSelected()) return readMongoWalletReview(customerId);
+  const db = walletPool();
+  if (!db) return null;
+  return transaction(db, async (client, checkedAt) => {
+    const totals = await balances(client, customerId);
+    const { rows: credits } = await client.query<{ id: string; amount: string }>(`
+      SELECT order_id AS id, amount::text FROM wallet_credits
+      WHERE customer_id = $1 AND amount > 0 ORDER BY sale_date DESC, order_id DESC LIMIT 10
+    `, [customerId]);
+    return { ...totals, checkedAt, credits };
+  });
 }
 
 export async function reviewWithdrawal(id: string, operation: ReviewOperation, reference: string) {

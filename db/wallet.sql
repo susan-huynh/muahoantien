@@ -38,4 +38,11 @@ ALTER TABLE wallet_withdrawals ADD COLUMN IF NOT EXISTS resolved_by text;
 ALTER TABLE wallet_withdrawals ADD COLUMN IF NOT EXISTS customer_name text;
 CREATE INDEX IF NOT EXISTS wallet_withdrawals_queue_idx ON wallet_withdrawals (status, created_at DESC, id DESC);
 
+CREATE TABLE IF NOT EXISTS wallet_accounts (
+  id text PRIMARY KEY,
+  name text,
+  email text NOT NULL,
+  last_login timestamptz NOT NULL
+);
+
 COMMIT;
