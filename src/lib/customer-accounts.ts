@@ -2,8 +2,8 @@ import { walletPool } from "./wallet-db";
 import { database, mongoBackendSelected } from "./wallet-mongo";
 import { localWalletSimulationCustomer } from "./wallet-simulation";
 
-type Account = { id: string; name: string | null; email: string; last_login: Date };
-type HistoryEntry = { id: string; amount: string; status: "pending" | "paid" | "rejected"; created_at: Date; approved_at: Date | null };
+type Account = { id: string; name: string | null; email: string | null; last_login: Date | null };
+type HistoryEntry = { id: string; amount: string; status: "pending" | "paid" | "rejected"; created_at: Date; approved_at: Date | null; simulation?: boolean };
 export const accountPageSize = 25;
 
 export async function recordCustomerLogin(id: string, name: string | null, email: string) {
@@ -18,20 +18,55 @@ export async function recordCustomerLogin(id: string, name: string | null, email
   `, [id, name, email, profile.last_login]);
 }
 
-export async function listCustomerAccounts(page: number, id?: string) {
+export async function listCustomerAccounts(page: number, id?: string, search = "") {
   const offset = (page - 1) * accountPageSize;
   const limit = accountPageSize + 1;
   if (mongoBackendSelected()) {
     const db = database();
     if (!db) return null;
-    const rows = await db.accounts.find(id ? { _id: id } : {}).sort({ _id: 1 }).skip(offset).limit(limit).toArray();
-    return rows.map(({ _id, ...profile }): Account => ({ id: _id, ...profile }));
+    const customer = id ? { customer_id: id } : {};
+    const simulationCustomer = localWalletSimulationCustomer();
+    const literal = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    return db.accounts.aggregate<Account>([
+      { $match: id ? { _id: id } : {} },
+      { $project: { name: 1, email: 1, last_login: 1, priority: { $literal: 0 } } },
+      { $unionWith: { coll: db.withdrawals.collectionName, pipeline: [
+        { $match: { ...customer, $or: [{ simulation: { $ne: true } }, { simulation: true, customer_id: simulationCustomer ?? "" }] } },
+        { $sort: { created_at: -1, _id: -1 } },
+        { $group: { _id: "$customer_id", name: { $first: "$customer_name" } } },
+        { $set: { email: null, last_login: null, priority: 1 } },
+      ] } },
+      { $unionWith: { coll: db.credits.collectionName, pipeline: [
+        { $match: customer },
+        { $group: { _id: "$customer_id" } },
+        { $set: { name: null, email: null, last_login: null, priority: 2 } },
+      ] } },
+      { $sort: { priority: 1 } },
+      { $group: { _id: "$_id", profile: { $first: "$$ROOT" } } },
+      { $project: { _id: 0, id: "$_id", name: "$profile.name", email: "$profile.email", last_login: "$profile.last_login" } },
+      ...(search ? [{ $match: { $or: [{ id: literal }, { name: literal }, { email: literal }] } }] : []),
+      { $sort: { id: 1 } }, { $skip: id ? 0 : offset }, { $limit: limit },
+    ], { maxTimeMS: 6000 }).toArray();
   }
   const db = walletPool();
   if (!db) return null;
-  const result = id
-    ? await db.query<Account>("SELECT id, name, email, last_login FROM wallet_accounts WHERE id = $1", [id])
-    : await db.query<Account>("SELECT id, name, email, last_login FROM wallet_accounts ORDER BY id LIMIT $1 OFFSET $2", [limit, offset]);
+  const result = await db.query<Account>(`
+    WITH customers AS (
+      SELECT id FROM wallet_accounts WHERE $1::text IS NULL OR id = $1
+      UNION SELECT customer_id FROM wallet_withdrawals WHERE $1 IS NULL OR customer_id = $1
+      UNION SELECT customer_id FROM wallet_credits WHERE $1 IS NULL OR customer_id = $1
+    )
+    SELECT c.id, COALESCE(a.name, w.customer_name) AS name, a.email, a.last_login
+    FROM customers c LEFT JOIN wallet_accounts a ON a.id = c.id
+    LEFT JOIN LATERAL (
+      SELECT customer_name FROM wallet_withdrawals WHERE customer_id = c.id AND customer_name IS NOT NULL
+      ORDER BY created_at DESC, id DESC LIMIT 1
+    ) w ON a.name IS NULL
+    WHERE $2 = '' OR strpos(lower(c.id), lower($2)) > 0
+      OR strpos(lower(COALESCE(a.name, w.customer_name)), lower($2)) > 0
+      OR strpos(lower(a.email), lower($2)) > 0
+    ORDER BY c.id LIMIT $3 OFFSET $4
+  `, [id ?? null, search, limit, id ? 0 : offset]);
   return result.rows;
 }
 
@@ -43,10 +78,10 @@ export async function listCustomerWithdrawalHistory(id: string, page: number) {
     if (!db) return null;
     const visibility = localWalletSimulationCustomer() === id ? {} : { simulation: { $ne: true } };
     const rows = await db.withdrawals.find({ customer_id: id, ...visibility }, {
-      projection: { _id: 1, amount: 1, status: 1, created_at: 1, approved_at: 1 },
+      projection: { _id: 1, amount: 1, status: 1, created_at: 1, approved_at: 1, simulation: 1 },
     }).sort({ created_at: -1, _id: -1 }).skip(offset).limit(limit).toArray();
-    return rows.map(({ _id, amount, status, created_at, approved_at }): HistoryEntry => ({
-      id: _id, amount: amount.toString(), status, created_at, approved_at,
+    return rows.map(({ _id, amount, status, created_at, approved_at, simulation }): HistoryEntry => ({
+      id: _id, amount: amount.toString(), status, created_at, approved_at, simulation,
     }));
   }
   const db = walletPool();

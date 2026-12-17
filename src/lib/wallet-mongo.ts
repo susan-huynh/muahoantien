@@ -64,16 +64,19 @@ export async function listMongoWithdrawals(status: Withdrawal["status"], page: n
     customer_name: row.customer_name ?? null, transfer_reference: row.transfer_reference, resolved_at: row.resolved_at })), hasNext: rows.length > 25 };
 }
 
-export async function readMongoWalletReview(customerId: string) {
+export async function readMongoWalletReview(customerId: string, includeCredits: boolean) {
   const db = database();
   if (!db) return null;
-  return mongoWalletTransaction(db, async (session, state) => {
-    if (!state.ready) return null;
-    const totals = await mongoBalances(db, session, customerId, localWalletSimulationCustomer() === customerId);
+  const simulation = localWalletSimulationCustomer() === customerId;
+  return db.client.withSession(session => session.withTransaction(async () => {
+    const state = await db.state.findOne({ _id: "wallet", ready: true }, { session });
+    if (!state) return null;
+    const totals = await mongoBalances(db, session, customerId, simulation);
+    if (!includeCredits) return { ...totals, checkedAt: state.checked_at, credits: [], simulation };
     const rows = await db.credits.find({ customer_id: customerId, amount: { $gt: Long.ZERO } },
       { session, projection: { _id: 1, amount: 1 } }).sort({ sale_date: -1, _id: -1 }).limit(10).toArray();
-    return { ...totals, checkedAt: state.checked_at, credits: rows.map(row => ({ id: row._id, amount: row.amount.toString() })) };
-  });
+    return { ...totals, checkedAt: state.checked_at, simulation, credits: rows.map(row => ({ id: row._id, amount: row.amount.toString() })) };
+  }, { readConcern: { level: "snapshot" } }));
 }
 
 export async function requestMongoWithdrawal(customerId: string, customerName: string | null, requestKey: string, amount: number, details: BankDetails,

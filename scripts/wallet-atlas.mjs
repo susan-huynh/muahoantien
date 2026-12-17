@@ -32,9 +32,14 @@ async function readPostgres() {
       bank_details, status, transfer_reference, upper(transfer_reference) AS transfer_reference_key, created_at,
       resolved_at, approved_at, approved_by, resolved_by, to_jsonb(wallet_withdrawals)->>'customer_name' AS customer_name
       FROM wallet_withdrawals`);
+    const { rows: [schema] } = await client.query("SELECT to_regclass('wallet_accounts') IS NOT NULL AS has_accounts");
+    const accounts = schema.has_accounts
+      ? (await client.query('SELECT id AS "_id", name, email, last_login FROM wallet_accounts')).rows
+      : [];
     await client.query("COMMIT");
     return {
       checkedAt: Number(state.checked_at),
+      accounts,
       credits: credits.map(row => ({ ...row, amount: Long.fromString(row.amount) })),
       withdrawals: withdrawals.map(row => ({ ...row, amount: Long.fromString(row.amount) })),
     };
@@ -76,9 +81,17 @@ async function copyPostgres(store) {
     const credits = await store.credits.find({}, { session }).toArray();
     const withdrawals = await store.withdrawals.find({}, { session }).toArray();
     if (sortedDigest(credits, withdrawals) !== expected) throw new Error("Atlas copy verification failed");
+    for (const { _id, ...profile } of source.accounts) {
+      const current = await store.accounts.findOne({ _id }, { session });
+      if (current && current.last_login > profile.last_login) continue;
+      await store.accounts.updateOne({ _id }, { $set: profile }, { session, upsert: true });
+      const copied = await store.accounts.findOne({ _id }, { session });
+      if (copied?.name !== profile.name || copied?.email !== profile.email
+        || copied?.last_login.getTime() !== profile.last_login.getTime()) throw new Error("Atlas account copy verification failed");
+    }
     await store.state.updateOne({ _id: "wallet" }, { $set: { checked_at: source.checkedAt, ready: true, imported_hash: expected } }, { session });
   });
-  console.log(JSON.stringify({ verified: true, credits: source.credits.length, withdrawals: source.withdrawals.length }));
+  console.log(JSON.stringify({ verified: true, credits: source.credits.length, withdrawals: source.withdrawals.length, accounts: source.accounts.length }));
 }
 
 async function manageRequest(store, command, id, reference) {

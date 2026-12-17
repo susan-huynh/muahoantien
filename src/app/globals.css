@@ -188,7 +188,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .account-action { margin-top: 1.2rem; }
 .account-action > button { width: 100%; }
 .member-main { max-width: 72rem; padding-block-start: clamp(1.5rem, 4vw, 3rem); }
-.member-main > h1 { margin: .25rem 0 1.25rem; color: var(--green-dark); font-size: 1.45rem; font-weight: 700; letter-spacing: -.03em; }
+.member-main > h1 { margin: .25rem 0 1.25rem; color: var(--green-dark); font-size: 1rem; font-weight: 700; letter-spacing: -.03em; }
 .member-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: 1rem; }
 .wallet-card, .wallet-loading { margin-bottom: 1rem; }
 .wallet-body { display: grid; gap: 1rem; }
@@ -232,6 +232,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .admin-navigation a:hover, .admin-navigation a[aria-current] { text-decoration: underline; }
 .admin-account-section { padding: clamp(1rem, 4vw, 1.5rem); margin-top: 1rem; overflow-wrap: anywhere; }
 .admin-account-section h2 { margin-bottom: .6rem; }
+.admin-account-search { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
+.admin-account-search .withdraw-field { flex: 1 1 16rem; min-width: 0; }
+.admin-account-search .action { min-height: 2.75rem; }
+.admin-account-search > .guide-link { align-self: center; }
 .admin-account-list li { display: grid; gap: .25rem; padding: .8rem 0; }
 .admin-account-list li + li { border-top: 1px solid var(--line); }
 .admin-wallet-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
@@ -249,7 +253,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .admin-request { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; padding: 1rem clamp(.85rem, 3vw, 1.5rem); }
 .admin-request + .admin-request { border-top: 1px solid var(--line); }
 .admin-request-meta { display: grid; align-content: start; justify-items: start; gap: .35rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
-.admin-amount { color: var(--green-dark); font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.admin-amount { color: var(--green-dark); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .admin-controls { display: grid; gap: .5rem; }
 .admin-controls .action { min-height: 2.75rem; }
 .admin-review summary { padding-block: .55rem; cursor: pointer; color: var(--green-dark); font-weight: 600; }

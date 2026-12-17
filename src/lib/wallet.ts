@@ -22,11 +22,13 @@ export type WithdrawalFilter = "queue" | "paid" | "rejected";
 type AdminWithdrawal = Withdrawal & { customer_id: string; customer_name: string | null; transfer_reference: string | null; resolved_at: Date | null };
 type ReviewOperation = "approve" | "reject" | "paid" | "reveal";
 
-async function transaction<T>(db: Pool, run: (client: PoolClient, checkedAt: number, frozen: boolean) => Promise<T>) {
+async function transaction<T>(db: Pool, run: (client: PoolClient, checkedAt: number, frozen: boolean) => Promise<T>, readOnly = false) {
   const client = await db.connect();
   try {
-    await client.query("BEGIN");
-    const state = await client.query<{ checked_at: string; frozen: boolean }>("SELECT checked_at, frozen FROM wallet_sync WHERE singleton FOR UPDATE");
+    await client.query(readOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
+    const state = await client.query<{ checked_at: string; frozen: boolean }>(
+      readOnly ? "SELECT checked_at, frozen FROM wallet_sync WHERE singleton" : "SELECT checked_at, frozen FROM wallet_sync WHERE singleton FOR UPDATE",
+    );
     if (!state.rows.length) throw new Error("Wallet migration required");
     const result = await run(client, Number(state.rows[0].checked_at), state.rows[0].frozen);
     await client.query("COMMIT");
@@ -121,19 +123,30 @@ export async function listWithdrawals(filter: WithdrawalFilter, page: number) {
   return { entries: rows.slice(0, 25), hasNext: rows.length > 25 };
 }
 
-export async function readWalletReview(customerId: string) {
+export async function readWalletReview(customerId: string, includeCredits = true) {
   if (!isWalletAdmin((await getCustomer())?.cashbackId)) return null;
-  if (mongoBackendSelected()) return readMongoWalletReview(customerId);
-  const db = walletPool();
-  if (!db) return null;
-  return transaction(db, async (client, checkedAt) => {
-    const totals = await balances(client, customerId);
-    const { rows: credits } = await client.query<{ id: string; amount: string }>(`
-      SELECT order_id AS id, amount::text FROM wallet_credits
-      WHERE customer_id = $1 AND amount > 0 ORDER BY sale_date DESC, order_id DESC LIMIT 10
-    `, [customerId]);
-    return { ...totals, checkedAt, credits };
-  });
+  const started = performance.now();
+  const mongo = mongoBackendSelected();
+  try {
+    if (mongo) return await readMongoWalletReview(customerId, includeCredits);
+    const db = walletPool();
+    if (!db) return null;
+    return await transaction(db, async (client, checkedAt) => {
+      const totals = await balances(client, customerId);
+      if (!includeCredits) return { ...totals, checkedAt, credits: [], simulation: false };
+      const { rows: credits } = await client.query<{ id: string; amount: string }>(`
+        SELECT order_id AS id, amount::text FROM wallet_credits
+        WHERE customer_id = $1 AND amount > 0 ORDER BY sale_date DESC, order_id DESC LIMIT 10
+      `, [customerId]);
+      return { ...totals, checkedAt, credits, simulation: false };
+    }, true);
+  } catch (error) {
+    console.warn("Admin wallet read failed", { backend: mongo ? "mongodb" : "postgres", error: error instanceof Error ? error.name : "UnknownError" });
+    throw error;
+  } finally {
+    const elapsedMs = Math.round(performance.now() - started);
+    if (elapsedMs >= 2000) console.warn("Slow admin wallet read", { backend: mongo ? "mongodb" : "postgres", elapsedMs });
+  }
 }
 
 export async function reviewWithdrawal(id: string, operation: ReviewOperation, reference: string) {
