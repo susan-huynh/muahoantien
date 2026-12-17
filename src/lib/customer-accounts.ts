@@ -24,28 +24,42 @@ export async function listCustomerAccounts(page: number, id?: string, search = "
   if (mongoBackendSelected()) {
     const db = database();
     if (!db) return null;
+    const skip = id ? 0 : offset;
+    // An ID outside the first skip + limit distinct IDs in a source cannot
+    // appear in that range after merging the sources in the same ID order.
+    const window = [{ $sort: { _id: 1 } }, { $limit: skip + limit }];
     const customer = id ? { customer_id: id } : {};
     const simulationCustomer = localWalletSimulationCustomer();
     const literal = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
     return db.accounts.aggregate<Account>([
-      { $match: id ? { _id: id } : {} },
+      { $match: id ? { _id: id } : search ? { $or: [{ _id: literal }, { name: literal }, { email: literal }] } : {} },
+      ...window,
       { $project: { name: 1, email: 1, last_login: 1, priority: { $literal: 0 } } },
       { $unionWith: { coll: db.withdrawals.collectionName, pipeline: [
         { $match: { ...customer, $or: [{ simulation: { $ne: true } }, { simulation: true, customer_id: simulationCustomer ?? "" }] } },
-        { $sort: { created_at: -1, _id: -1 } },
-        { $group: { _id: "$customer_id", name: { $first: "$customer_name" } } },
+        { $group: { _id: "$customer_id", name: {
+          $top: { sortBy: { created_at: -1, _id: -1 }, output: "$customer_name" },
+        } } },
+        ...(search ? [
+          { $match: { $or: [{ _id: literal }, { name: literal }] } },
+          // Registered profiles already matched against their current name, email and ID.
+          { $lookup: { from: db.accounts.collectionName, localField: "_id", foreignField: "_id",
+            pipeline: [{ $project: { _id: 1 } }], as: "registered" } },
+          { $match: { "registered.0": { $exists: false } } },
+        ] : []),
+        ...window,
         { $set: { email: null, last_login: null, priority: 1 } },
       ] } },
       { $unionWith: { coll: db.credits.collectionName, pipeline: [
-        { $match: customer },
+        { $match: search ? { customer_id: literal } : customer },
         { $group: { _id: "$customer_id" } },
+        ...window,
         { $set: { name: null, email: null, last_login: null, priority: 2 } },
       ] } },
       { $sort: { priority: 1 } },
       { $group: { _id: "$_id", profile: { $first: "$$ROOT" } } },
       { $project: { _id: 0, id: "$_id", name: "$profile.name", email: "$profile.email", last_login: "$profile.last_login" } },
-      ...(search ? [{ $match: { $or: [{ id: literal }, { name: literal }, { email: literal }] } }] : []),
-      { $sort: { id: 1 } }, { $skip: id ? 0 : offset }, { $limit: limit },
+      { $sort: { id: 1 } }, { $skip: skip }, { $limit: limit },
     ], { maxTimeMS: 6000 }).toArray();
   }
   const db = walletPool();

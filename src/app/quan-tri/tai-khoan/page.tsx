@@ -14,7 +14,7 @@ const time = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "
 export const metadata: Metadata = { title: "Quản lý tài khoản | Mua Hoàn Tiền", robots: { index: false, follow: false } };
 
 export default async function CustomerAccounts({ searchParams }: {
-  searchParams: Promise<{ customer?: string | string[]; page?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{ customer?: string | string[]; page?: string | string[]; listPage?: string | string[]; q?: string | string[] }>;
 }) {
   const admin = await getCustomer();
   if (!admin) redirect("/dang-nhap");
@@ -24,6 +24,7 @@ export default async function CustomerAccounts({ searchParams }: {
   const id = typeof params.customer === "string" ? params.customer : undefined;
   if (params.customer !== undefined && (!id || !isCustomerTrackingId(id))) notFound();
   const page = typeof params.page === "string" && /^[1-9][0-9]{0,3}$/.test(params.page) ? Number(params.page) : 1;
+  const listPage = typeof params.listPage === "string" && /^[1-9][0-9]{0,3}$/.test(params.listPage) ? Number(params.listPage) : 1;
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const [accounts, wallet, history] = await Promise.all([
     listCustomerAccounts(page, id, id ? "" : search).catch(() => null),
@@ -33,10 +34,12 @@ export default async function CustomerAccounts({ searchParams }: {
   const account = accounts?.[0];
   if (id && accounts && !account) notFound();
   const hasNext = (id ? history?.length ?? 0 : accounts?.length ?? 0) > accountPageSize;
+  const query: Record<string, string> = search ? { q: search } : {};
   const pageLink = (n: number) => `${route}?${new URLSearchParams({
-    ...(id ? { customer: id } : search ? { q: search } : {}), page: String(n),
+    ...query, ...(id ? { customer: id, listPage: String(listPage) } : {}), page: String(n),
   })}`;
-  const listLink = search ? `${route}?q=${encodeURIComponent(search)}` : route;
+  const listQuery = new URLSearchParams({ ...query, ...(listPage > 1 ? { page: String(listPage) } : {}) });
+  const listLink = listQuery.size ? `${route}?${listQuery}` : route;
 
   return (
     <main className="account-main member-main admin-main wrap">
@@ -95,7 +98,7 @@ export default async function CustomerAccounts({ searchParams }: {
             <ul className="admin-account-list">
               {accounts.slice(0, accountPageSize).map(entry => (
                 <li key={entry.id}>
-                  <Link className="guide-link" href={`${route}?${new URLSearchParams({ customer: entry.id, ...(search ? { q: search } : {}) })}`}>{entry.name || entry.email || entry.id}</Link>
+                  <Link className="guide-link admin-customer-link" href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}`}>{entry.name || entry.email || entry.id}</Link>
                   {entry.name && entry.email && <span>{entry.email}</span>}
                   {(entry.name || entry.email) && <code>{entry.id}</code>}
                   <span>{entry.last_login ? `Đăng nhập gần nhất ${time.format(entry.last_login)}` : "Chưa ghi nhận lần đăng nhập."}</span>
