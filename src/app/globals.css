@@ -601,7 +601,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .result-reset { margin-top: .35rem; cursor: pointer; text-decoration-color: currentColor; }
 
 .guide { padding-block: clamp(2.75rem, 7vw, 6rem); border-block-start: 1px solid var(--line); background: var(--paper); }
-.guide-content { display: grid; align-content: center; gap: clamp(1.5rem, 4vw, 3rem); }
+.guide-content { display: grid; align-content: center; gap: clamp(1.5rem, 4vw, 3rem); text-align: center; }
+.guide-content > :is(h2, .guide-timing) { justify-self: center; }
 .guide h2 { max-width: 22ch; color: var(--green-dark); font-size: clamp(1.75rem, 4vw, 3.25rem); line-height: 1.14; text-wrap: balance; }
 .steps {
   --track-start: 1.5rem;
@@ -614,7 +615,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
   border-radius: var(--radius-panel);
   background: var(--lime);
 }
-.steps li { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 1rem; }
+.steps li { position: relative; z-index: 1; display: grid; justify-items: center; align-content: start; gap: .75rem; }
 .step-icon {
   display: grid;
   flex: none;
@@ -628,7 +629,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 }
 .step-icon svg { width: 1.625rem; height: 1.625rem; }
 .steps h3 { color: var(--green-dark); font-size: clamp(1rem, 2vw, 1.3rem); font-weight: 700; text-wrap: pretty; }
-.steps p { max-width: 31ch; margin-top: .35rem; color: var(--muted); }
+.steps p { max-width: 31ch; margin: .35rem auto 0; color: var(--muted); text-wrap: balance; }
 .guide-timing { max-width: 63ch; color: var(--muted); text-wrap: pretty; }
 
 .site-footer {
@@ -693,12 +694,13 @@ a, button { -webkit-tap-highlight-color: transparent; }
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding-block: var(--track-padding);
   }
-  .steps li { display: grid; gap: 1.25rem; align-content: start; }
+  .steps li { gap: 1.25rem; }
   .steps::before, .steps::after {
     position: absolute;
     inset-block-start: calc(var(--track-padding) + var(--step-icon) / 2);
-    inset-inline-start: calc(var(--track-start) + var(--step-icon) / 2);
     inline-size: calc((100% - var(--track-start) * 2 + var(--step-gap)) * 2 / 3);
+    inset-inline: 0;
+    margin-inline: auto;
     block-size: 2px;
     background: var(--field-line);
     content: "";
@@ -728,10 +730,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .mobile-guide { display: inline-flex; align-items: center; margin-top: .3rem; text-decoration-color: currentColor; }
   .steps li:not(:last-child)::before {
     position: absolute;
-    inset-block-start: calc(var(--step-icon) / 2);
-    inset-inline-start: calc(var(--step-icon) / 2);
+    inset-block-start: calc(100% + .375rem);
+    inset-inline-start: calc(50% - 1px);
     inline-size: 2px;
-    block-size: calc(100% + var(--step-gap));
+    block-size: calc(var(--step-gap) - .75rem);
     background: var(--field-line);
     content: "";
   }
