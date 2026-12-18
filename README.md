@@ -1,6 +1,6 @@
 # Mua Hoàn Tiền
 
-Ứng dụng Next.js chuyển link Shopee, Lazada và TikTok Shop thành link affiliate. MVP hỗ trợ tạo link và SubID, với chế độ giả lập để thử luồng chuyển đổi ngay trên máy.
+Ví Vui tạo link TikTok Shop qua RioHub và gắn mã theo dõi với tài khoản đăng nhập.
 
 ## Chạy trên máy
 
@@ -13,14 +13,19 @@ npm run dev
 
 Mở [http://localhost:3000](http://localhost:3000). Có thể dán link của sàn hoặc cả đoạn chia sẻ. Mặc định, ứng dụng trả link giả lập và nút **Mua ngay** dùng link gốc.
 
-## Kết nối AccessTrade
+## Kết nối RioHub
 
-Sao chép `.env.example` thành `.env.local`, đặt `MOCK_MODE=false` rồi điền API key, mã affiliate và mã chiến dịch tương ứng cho Shopee và Lazada. TikTok Shop dùng cấu hình endpoint v2 riêng. Khởi động lại ứng dụng sau khi đổi cấu hình.
+Đặt MOCK_MODE=false, RIOHUB_API_KEY và RIOHUB_CREATOR_USERNAME của creator đã kết nối tại [RioHub](https://riohub.vn/tiktok-shop-developer). Khởi động lại sau khi đổi cấu hình. Máy chủ gửi link trực tiếp hoặc link rút gọn TikTok đến POST /partner/tiktok/affiliate/links với sub_id đã ký.
 
-- [Tạo tracking link cho chiến dịch](https://developers.accesstrade.vn/api-publisher-vietnamese/tao-tracking-link)
-- [Tạo link TikTok Shop v2](https://developers.accesstrade.vn/api-publisher-vietnamese/tich-hop-api-publisher-at-cho-chien-dich-tiktok-shop/version-2-updated-version/create-link-v2)
+`POST /api/convert` nhận `{ "url": "<link hoặc đoạn chia sẻ>", "requireAccount": true }`. API yêu cầu đăng nhập, trả 401 khi thiếu phiên và lấy SubID từ phiên phía máy chủ. Giới hạn 20 yêu cầu mỗi phút trên một IP trong mỗi tiến trình. Khi vận hành sau reverse proxy, cấu hình proxy ghi đè `X-Forwarded-For` bằng địa chỉ đáng tin cậy.
 
-`POST /api/convert` nhận `{ "url": "<link hoặc đoạn chia sẻ>", "requireAccount": true }`. `requireAccount` tùy chọn. Khi nhận `true`, API trả 401 nếu phiên đã hết hạn. API lấy SubID từ phiên phía máy chủ, hoặc dùng `guest` khi người mua tạo link với tư cách khách. Giới hạn 20 yêu cầu mỗi phút trên một IP trong mỗi tiến trình. Khi vận hành sau reverse proxy, cấu hình proxy ghi đè `X-Forwarded-For` bằng địa chỉ đáng tin cậy.
+## Tài khoản và quản trị
+
+Cấu hình `NEXTAUTH_SECRET`, `NEXTAUTH_URL` và cơ sở dữ liệu ví. Đăng ký bằng email dùng tên tài khoản duy nhất và mật khẩu từ 10 đến 128 ký tự. Lần đầu dịch vụ cần quyền tạo bảng hoặc chỉ mục cho `vivui_members`. Các phương thức đăng nhập có định danh ví riêng. Mã giới thiệu nhập một lần khi đăng ký hoặc ở Thông tin tài khoản.
+
+Để bật Facebook, điền `FACEBOOK_CLIENT_ID` và `FACEBOOK_CLIENT_SECRET` của ứng dụng Meta, đăng ký URL chuyển hướng `https://muahoantien-production.up.railway.app/api/auth/callback/facebook` hoặc URL tương ứng với tên miền đang chạy.
+
+Đăng nhập Facebook chỉ yêu cầu `public_profile` và đọc `id,name,picture`. Ví được nhận diện bằng ID Facebook của ứng dụng. Không cần bật quyền `email` trên Meta. Khi chạy trên máy, URL chuyển hướng là `http://localhost:3000/api/auth/callback/facebook`.
 
 ## Đăng nhập Google
 
@@ -37,21 +42,15 @@ Khi chạy local, lưu các giá trị vào `.env.local`. Trên Railway, lưu ch
 
 ## Lịch sử đơn hàng
 
-Máy chủ đọc báo cáo `/v1/order-list` của AccessTrade cho Shopee, Lazada và TikTok Shop khi khởi động và mặc định mỗi 15 phút. Báo cáo 90 ngày được chia theo khoảng 30 ngày. Các lượt tải trang dùng chung báo cáo trong mỗi tiến trình và có thể cập nhật khi bản nhớ đệm hết hạn. Mục **Tài khoản** hiển thị lần tải báo cáo đầy đủ gần nhất theo giờ Việt Nam. Nếu báo cáo thiếu hoặc lỗi, giao diện giữ báo cáo đầy đủ gần nhất còn trong bộ nhớ và ví giữ số dư đã ghi nhận. Link mới mang mã theo dõi ký bởi máy chủ trong `utm_content` để đối chiếu khi báo cáo thiếu SubID. Khóa ghi có phân biệt ba sàn và giữ tương thích với đơn TikTok Shop cũ.
+Máy chủ đọc GET /partner/tiktok/affiliate/orders của RioHub trong 90 ngày, mặc định mỗi 15 phút. Các dòng SKU được gộp theo đơn. Khi đối soát, dùng actual_commission đã gồm điều chỉnh. Nếu có AFFILIATE_API_KEY, máy chủ đọc thêm báo cáo AccessTrade 90 ngày để tiếp tục theo dõi các đơn cũ, kể cả đơn chờ đối soát. Hai nguồn được khớp theo sàn và mã đơn. Quản trị viên mở Quản lý tài khoản, chọn người mua để xem lịch sử. Đơn cũ đã ghi có vẫn hiển thị từ dữ liệu ví. Chỉ xử lý thay đổi được báo cáo rõ ràng.
 
 Đặt `ORDER_SYNC_INTERVAL_SECONDS=0` để tắt lịch chạy nền. Có thể đổi chu kỳ từ 120 đến 86.400 giây cho chế độ thật. Bản localhost dùng MongoDB ở chế độ mô phỏng mặc định cập nhật `order_history_demo` mỗi 30 giây, tối thiểu 10 giây, và chỉ cập nhật phần hiển thị lịch sử đơn. Lịch nền chạy khi tiến trình web hoạt động. Nếu Railway cho dịch vụ ngủ, đồng bộ tiếp tục khi dịch vụ thức.
 
-Ảnh đại diện của mỗi đơn lấy từ trường `product_image`. Khi báo cáo đơn thiếu ảnh, máy chủ truy vấn `/v1/transactions` theo nhóm mã đơn đang hiển thị. Nếu AccessTrade thiếu ảnh dùng được, mục Tài khoản hiển thị **Chưa có ảnh**. Khách có thể xem lịch sử gốc trong ứng dụng TikTok ở **Shop → Đơn hàng**.
-
 `CASHBACK_COMMISSION_PERCENT` là số nguyên từ 0 đến 100, mặc định 80. Tiền hoàn dự kiến lấy hoa hồng publisher (`pub_commission`) nhân với tỷ lệ này, làm tròn xuống đến đồng. Đơn bị từ chối hiển thị 0 ₫. Đơn đối soát một phần chờ xác định hoa hồng đủ điều kiện. Số dư và chi trả thực tế là quy trình riêng.
-
-[API danh sách đơn hàng AccessTrade](https://developers.accesstrade.vn/api-publisher-vietnamese/lay-danh-sach-don-hang-v2)
-
-[API danh sách giao dịch AccessTrade](https://developers.accesstrade.vn/api-publisher-vietnamese/lay-danh-sach-giao-dich)
 
 ## Hỗ trợ đơn hàng
 
-Khách đăng nhập Google, mở **Hỗ trợ đơn hàng** trong mục **Tài khoản**, rồi chọn vấn đề, sàn, nhập mã đơn và nội dung. Email phản hồi dùng địa chỉ Google của khách.
+Khách đăng nhập, mở **Hỗ trợ đơn hàng** trong mục **Tài khoản**, rồi chọn vấn đề, sàn, nhập mã đơn và nội dung. Nếu tài khoản không có email, khách nhập địa chỉ nhận phản hồi riêng cho yêu cầu đó.
 
 Để bật gửi thật, xác minh tên miền gửi trong Resend rồi đặt các biến phía máy chủ sau và dùng `MOCK_MODE=false`:
 
@@ -69,9 +68,9 @@ Lưu cấu hình trên máy trong `.env.local` hoặc trong **Variables** của 
 
 Dùng cơ sở dữ liệu riêng cho từng môi trường. Đặt `WALLET_DB_BACKEND=postgres` với `DATABASE_URL` hoặc `WALLET_DB_BACKEND=mongodb` với `MONGODB_URI` và `MONGODB_DATABASE`. Đặt `WALLET_BANK_KEY` phía máy chủ. Tạo khóa riêng cho môi trường mới bằng `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Giữ nguyên khóa khi đổi cơ sở dữ liệu để có thể đọc các yêu cầu đang chờ. `npm start` chuẩn bị ví theo backend đang chọn. Với `npm run dev`, chạy `npm run wallet -- migrate` trước bằng Node.js 24. `NEXTAUTH_URL` phải khớp địa chỉ khách mở vì form kiểm tra nguồn gửi.
 
-Ví áp dụng báo cáo hoàn chỉnh trong tác vụ đồng bộ định kỳ, khi khách mở mục Tài khoản hoặc gửi yêu cầu rút. Đơn đã duyệt đầy đủ và có hoa hồng dương được ghi vào ví một lần theo mã đơn. Yêu cầu đang chờ giữ tiền ngay, khoản đã chi trả vẫn được trừ và khoản bị từ chối được trả lại số dư. Nếu đơn được điều chỉnh trong kỳ báo cáo, số dư được tính lại. Ví giữ các khoản đã ghi nhận sau khi đơn nằm ngoài kỳ 90 ngày. Khi AccessTrade trả báo cáo thiếu, khách vẫn xem được số dư đã lưu và tạm thời chưa gửi được yêu cầu mới.
+Ví áp dụng báo cáo hoàn chỉnh trong tác vụ đồng bộ định kỳ, khi khách mở mục Tài khoản hoặc gửi yêu cầu rút. Đơn đã duyệt đầy đủ và có hoa hồng dương được ghi vào ví một lần theo mã đơn. Yêu cầu đang chờ giữ tiền ngay, khoản đã chi trả vẫn được trừ và khoản bị từ chối được trả lại số dư. Nếu đơn được điều chỉnh trong kỳ báo cáo, số dư được tính lại. Ví giữ các khoản đã ghi nhận sau khi đơn nằm ngoài kỳ 90 ngày. Khi RioHub trả báo cáo thiếu, khách vẫn xem được số dư đã lưu và tạm thời chưa gửi được yêu cầu mới.
 
-Đặt `WALLET_ADMIN_ID` phía máy chủ bằng `user.cashbackId` từ `/api/auth/session` trong phiên Google của người quản trị. Người này mở **Quản trị rút tiền** từ mục Tài khoản. Trang hiển thị yêu cầu đang chờ, đã chi trả và đã từ chối. Sau khi duyệt, yêu cầu chuyển sang **Chờ chuyển khoản** và quản trị viên có thể mở thông tin ngân hàng. Chỉ ghi nhận **Đã chi trả** sau khi chuyển thành công và có mã giao dịch ngân hàng. Mã giao dịch chỉ dùng được một lần. Từ chối khi chưa chuyển khoản sẽ trả lại số tiền đang giữ cho khách.
+Đặt `WALLET_ADMIN_ID` phía máy chủ bằng `user.cashbackId` từ `/api/auth/session` trong phiên của người quản trị. Mở **Quản trị** từ Thông tin tài khoản để xem biểu đồ và tìm đơn ở `/quan-tri`. Mở **Menu quản trị → Yêu cầu rút tiền** để xử lý rút tiền. Trang hiển thị yêu cầu đang chờ, đã chi trả và đã từ chối. Sau khi duyệt, yêu cầu chuyển sang **Chờ chuyển khoản** và quản trị viên có thể mở thông tin ngân hàng. Chỉ ghi nhận **Đã chi trả** sau khi chuyển thành công và có mã giao dịch ngân hàng. Mã giao dịch chỉ dùng được một lần. Từ chối khi chưa chuyển khoản sẽ trả lại số tiền đang giữ cho khách.
 
 Người vận hành cũng có thể dùng terminal riêng có quyền truy cập cơ sở dữ liệu đang chọn và khóa mã hóa. Các lệnh xem thông tin ngân hàng và ghi nhận chi trả yêu cầu duyệt trên trang quản trị trước.
 

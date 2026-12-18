@@ -27,30 +27,14 @@ export async function POST(request: Request) {
     }
 
     const customer = await getCustomer();
-    if (body.requireAccount && !customer) {
+    if (!customer) {
       return Response.json({ error: "Phiên đã hết hạn. Hãy đăng nhập lại để tạo link cho tài khoản của bạn." }, { status: 401 });
     }
 
     const mockMode = process.env.MOCK_MODE?.trim().toLowerCase() !== "false";
-    const provider = process.env.AFFILIATE_PROVIDER?.trim().toLowerCase() || "accesstrade";
-    if (!mockMode && provider !== "accesstrade") {
-      throw new AffiliateError("Nhà cung cấp affiliate chưa được hỗ trợ.", 500);
-    }
-
-    const converter = new AffiliateConverter({
-      mockMode,
-      apiKey: process.env.AFFILIATE_API_KEY?.trim(),
-      affiliateId: process.env.AFFILIATE_ID?.trim(),
-      apiEndpoint: process.env.AFFILIATE_API_ENDPOINT?.trim(),
-      tiktokApiEndpoint: process.env.AFFILIATE_TIKTOK_API_ENDPOINT?.trim()
-        || "https://api.accesstrade.vn/v2/tiktokshop_product_feeds/create_link?minify=true",
-      campaignIds: {
-        shopee: process.env.AFFILIATE_SHOPEE_CAMPAIGN_ID?.trim(),
-        lazada: process.env.AFFILIATE_LAZADA_CAMPAIGN_ID?.trim(),
-      },
-    });
-    const result = await converter.generateLink(body.url, customer?.cashbackId);
-    return Response.json({ ...result, accountLinked: Boolean(customer) && !result.isMock });
+    const converter = new AffiliateConverter({ mockMode });
+    const result = await converter.generateLink(body.url, customer.cashbackId);
+    return Response.json({ ...result, accountLinked: !result.isMock });
   } catch (error) {
     if (error instanceof AffiliateError) {
       return Response.json({ error: error.message }, { status: error.statusCode });

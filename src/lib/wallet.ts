@@ -55,10 +55,7 @@ async function reconcile(client: PoolClient, snapshot: Snapshot, checkedAt: numb
       sale_date = LEAST(wallet_credits.sale_date, excluded.sale_date)
   `, [JSON.stringify(snapshot.credits)]);
   await client.query("UPDATE wallet_credits SET amount = 0, disputed = true WHERE order_id = ANY($1::text[])", [snapshot.disputed]);
-  await client.query(`
-    UPDATE wallet_credits SET amount = 0
-    WHERE amount > 0 AND sale_date >= $1::date AND NOT (order_id = ANY($2::text[]))
-  `, [snapshot.completeFrom, snapshot.credits.map(({ order_id }) => order_id)]);
+  // Only explicit cancellations or disputes can reverse credits across providers.
   await client.query("UPDATE wallet_sync SET checked_at = $1 WHERE singleton", [snapshot.checkedAt]);
 }
 

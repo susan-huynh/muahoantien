@@ -25,8 +25,8 @@ export default function PolicyPage() {
       <div className="converter converter-form policy-content">
         <section id="hoan-tien" aria-labelledby="policy-cashback">
           <h2 id="policy-cashback">Điều kiện hoàn tiền</h2>
-          <p>Đăng nhập, tạo link và đặt hàng qua link đó. Lịch sử đơn hiển thị giao dịch được ghi nhận trên Shopee, Lazada và TikTok Shop trong 90 ngày gần đây.</p>
-          <p>Ví áp dụng cho đơn đủ điều kiện của cả ba sàn. Tiền hoàn bằng {cashbackPercent()}% hoa hồng ghi nhận cho đơn đã được duyệt, làm tròn xuống đến đồng. Khoản dự kiến có thể thay đổi khi đối soát. Đơn bị từ chối không được hoàn tiền.</p>
+          <p>Đăng nhập, tạo link và đặt hàng qua link đó. Lịch sử đơn hiển thị giao dịch được ghi nhận trong tài khoản trong 90 ngày gần đây.</p>
+          <p>Khi mua trên TikTok Shop qua link Ví Vui, bạn nhận {cashbackPercent()}% hoa hồng ghi nhận cho đơn đã được duyệt, làm tròn xuống đến đồng. Khoản dự kiến có thể thay đổi khi đối soát. Đơn bị từ chối không được hoàn tiền.</p>
         </section>
         <section id="rut-tien" aria-labelledby="policy-withdrawal">
           <h2 id="policy-withdrawal">Thời gian nhận tiền và rút về ngân hàng</h2>
@@ -39,10 +39,10 @@ export default function PolicyPage() {
         <section id="bao-mat" aria-labelledby="policy-privacy">
           <h2 id="policy-privacy">Dữ liệu cá nhân</h2>
           <ul>
-            <li>Thông tin từ Google gồm mã định danh, tên và email, dùng để đăng nhập và gắn đơn vào tài khoản. Cookie phiên giúp duy trì đăng nhập.</li>
+            <li>Ví Vui dùng mã định danh để gắn đơn hàng với tài khoản. Khi bạn đăng nhập bằng Facebook, Ví Vui chỉ yêu cầu hồ sơ công khai gồm mã định danh, tên và ảnh đại diện. Nếu bạn dùng Google hoặc đăng ký trực tiếp, Ví Vui cũng nhận địa chỉ email. Mật khẩu được lưu dưới dạng băm. Mã giới thiệu dùng để ghi nhận lượt mời. Cookie phiên giúp duy trì đăng nhập.</li>
             <li>Link mua mang mã theo dõi tài khoản để đối tác ghi nhận đơn. Mã đơn, trạng thái và hoa hồng được dùng để đối soát và tính số dư.</li>
             <li>Khi bạn yêu cầu rút, tên đăng nhập giúp quản trị viên nhận diện yêu cầu. Tên ngân hàng, số tài khoản và tên chủ tài khoản được mã hóa và chỉ hiển thị cho người xử lý sau khi duyệt. Dữ liệu nhận tiền đầy đủ được xóa khỏi bản ghi yêu cầu khi hoàn tất hoặc bị từ chối. Lịch sử lưu tên đăng nhập, số tiền, trạng thái và bốn số cuối tài khoản.</li>
-            <li>Google xử lý đăng nhập. Đối tác liên kết xử lý theo dõi đơn. Ngân hàng xử lý chuyển khoản theo thông tin cần thiết để nhận tiền.</li>
+            <li>Google và Facebook xử lý đăng nhập khi bạn chọn dịch vụ tương ứng. Đối tác liên kết xử lý theo dõi đơn. Ngân hàng xử lý chuyển khoản theo thông tin cần thiết để nhận tiền.</li>
             <li>Khi bạn gửi yêu cầu hỗ trợ, sàn, mã đơn, nội dung và email phản hồi được gửi đến hộp thư hỗ trợ qua Resend để xử lý yêu cầu.</li>
           </ul>
         </section>

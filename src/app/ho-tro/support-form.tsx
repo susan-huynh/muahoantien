@@ -7,7 +7,7 @@ import { PLATFORM_NAMES } from "@/types/affiliate";
 import { submitSupport } from "./action";
 
 const messages: Record<Exclude<SupportResult, "idle" | "sent" | "simulated">, string> = {
-  invalid: "Hãy kiểm tra sàn, loại vấn đề, mã đơn và nội dung rồi gửi lại.",
+  invalid: "Hãy kiểm tra thông tin đơn hàng và email nhận phản hồi rồi gửi lại.",
   "sign-in": "Phiên đã hết hạn. Hãy đăng nhập lại để gửi yêu cầu.",
   "rate-limited": "Bạn đã gửi nhiều yêu cầu. Hãy thử lại sau vài phút.",
   unavailable: "Kênh hỗ trợ chưa sẵn sàng. Hãy thử lại sau.",
@@ -22,12 +22,13 @@ export function SupportForm({ requestId, simulation, replyEmail }: {
   const [platform, setPlatform] = useState("");
   const [orderId, setOrderId] = useState("");
   const [message, setMessage] = useState("");
+  const [contact, setContact] = useState("");
 
   if (result === "sent" || result === "simulated") {
     return (
       <div className="converter-form support-content">
         <p className="success-message" role="status">{result === "sent"
-          ? "Đã gửi yêu cầu. Bộ phận hỗ trợ sẽ phản hồi qua email đăng nhập của bạn."
+          ? "Đã gửi yêu cầu. Bộ phận hỗ trợ sẽ phản hồi qua email của bạn."
           : "Đã kiểm tra yêu cầu mô phỏng. Chế độ thử không gửi email."}</p>
         <Link className="guide-link" href="/dang-nhap">Về Tài khoản</Link>
       </div>
@@ -67,7 +68,14 @@ export function SupportForm({ requestId, simulation, replyEmail }: {
           <span className="wallet-note support-character-count" aria-hidden="true">{message.length.toLocaleString("vi-VN")} / {supportMessageLimit.toLocaleString("vi-VN")}</span>
         </div>
       </div>
-      {!simulation && replyEmail && <p className="wallet-note support-reply">Phản hồi sẽ được gửi đến <strong>{replyEmail}</strong>.</p>}
+      {!simulation && (replyEmail
+        ? <p className="wallet-note support-reply">Phản hồi sẽ được gửi đến <strong>{replyEmail}</strong>.</p>
+        : <div className="withdraw-field">
+            <label htmlFor="support-reply-email">Email nhận phản hồi</label>
+            <input id="support-reply-email" name="replyEmail" type="email" autoComplete="email" required maxLength={254}
+              value={contact} onChange={event => setContact(event.target.value)} />
+            <p className="wallet-note">Email này chỉ dùng cho yêu cầu hỗ trợ này.</p>
+          </div>)}
       {result !== "idle" && <p className="error-message" role="alert">{messages[result]}</p>}
       <button type="submit" className="action primary-action" disabled={pending} aria-busy={pending}>{pending ? "Đang gửi…" : "Gửi yêu cầu hỗ trợ"}</button>
     </form>

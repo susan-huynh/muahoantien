@@ -1,7 +1,7 @@
-import Image from "next/image";
 import Link from "next/link";
-import { getOrderHistory, getOrderImages, orderKey, ORDER_HISTORY_DAYS, type ReconciliationStatus } from "@/lib/order-history";
+import { getOrderHistory, getOrderImages, orderKey, ORDER_HISTORY_DAYS, orderSource, orderStatusLabels } from "@/lib/order-history";
 import { PLATFORM_NAMES } from "@/types/affiliate";
+import { OrderThumbnail } from "../order-thumbnail";
 
 const PAGE_SIZE = 12;
 const DAY_MS = 86_400_000;
@@ -14,13 +14,6 @@ const updatedLabel = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
 const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
-const statusLabel: Record<ReconciliationStatus, string> = {
-  pending: "Chờ đối soát",
-  confirmed: "Đã đối soát",
-  partial: "Đối soát một phần",
-  rejected: "Không được duyệt",
-  unknown: "Chưa rõ trạng thái",
-};
 
 function monthStart(timestamp: number) {
   const parts = monthParts.formatToParts(timestamp);
@@ -102,21 +95,19 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
           <ul className="order-list" role="list" aria-label="Đơn hàng gắn với tài khoản">
             {orders.map((order) => {
               const key = orderKey(order);
-              const image = images.get(key);
+              const source = orderSource(order);
               return (
                 <li key={key} className="order-line">
-                  {image ? (
-                    <Image className="order-image" src={image} alt="Ảnh sản phẩm" width={64} height={64}
-                      loading="lazy" unoptimized referrerPolicy="no-referrer" />
-                  ) : <span className="order-image order-no-image">Chưa có ảnh</span>}
+                  <OrderThumbnail image={images.get(key)} name={order.productName} />
                   <div className="order-info">
-                    <p className="order-platform">{PLATFORM_NAMES[order.platform]}</p>
+                    <p className="order-platform">{PLATFORM_NAMES[order.platform]}{source && order.merchant !== "archive" ? " · " + source : ""}</p>
+                    {order.productName && <p className="order-product-name" title={order.productName}>{order.productName}</p>}
                     <p><span className="sr-only">Mã đơn </span><code>{order.id}</code></p>
                     {order.date && <time dateTime={order.date}>{dateLabel.format(new Date(order.date))}</time>}
-                    <p><span className="order-status" data-status={order.status}>{statusLabel[order.status]}</span></p>
+                    <p><span className="order-status" data-status={order.status}>{orderStatusLabels[order.status]}</span></p>
                   </div>
                   <dl className="order-cashback">
-                    <dt>Hoàn dự kiến</dt>
+                    <dt>{order.status === "pending" ? "Hoàn dự kiến" : "Tiền hoàn Ví Vui"}</dt>
                     <dd>{order.cashback === null ? "Chưa xác định" : currency.format(order.cashback)}</dd>
                   </dl>
                 </li>

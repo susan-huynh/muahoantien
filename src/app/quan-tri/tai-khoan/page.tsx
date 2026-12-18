@@ -4,8 +4,11 @@ import { notFound, redirect } from "next/navigation";
 import { getCustomer, isWalletAdmin } from "@/lib/auth";
 import { accountPageSize, listCustomerAccounts, listCustomerWithdrawalHistory } from "@/lib/customer-accounts";
 import { customerCodeSearchTerm } from "@/lib/customer-code";
+import { getOrderHistory, getOrderImages, getOrderReport, orderKey, orderSource, ORDER_HISTORY_DAYS, orderStatusLabels } from "@/lib/order-history";
+import { OrderThumbnail } from "../../order-thumbnail";
 import { isCustomerTrackingId } from "@/lib/tiktok-attribution";
 import { readWalletReview } from "@/lib/wallet";
+import { PLATFORM_NAMES } from "@/types/affiliate";
 import { AdminMenu } from "../admin-menu";
 import { CustomerCodeLabel } from "../customer-code-label";
 import { SiteHeader } from "../../site-header";
@@ -14,10 +17,14 @@ const route = "/quan-tri/tai-khoan";
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 const time = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
+function pageNumber(value: string | string[] | undefined) {
+  return typeof value === "string" && /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) : 1;
+}
+
 export const metadata: Metadata = { title: "Quản lý tài khoản | Ví Vui", robots: { index: false, follow: false } };
 
 export default async function CustomerAccounts({ searchParams }: {
-  searchParams: Promise<{ customer?: string | string[]; page?: string | string[]; listPage?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const admin = await getCustomer();
   if (!admin) redirect("/dang-nhap");
@@ -26,16 +33,25 @@ export default async function CustomerAccounts({ searchParams }: {
   const params = await searchParams;
   const id = typeof params.customer === "string" ? params.customer : undefined;
   if (params.customer !== undefined && (!id || !isCustomerTrackingId(id))) notFound();
-  const page = typeof params.page === "string" && /^[1-9][0-9]{0,3}$/.test(params.page) ? Number(params.page) : 1;
-  const listPage = typeof params.listPage === "string" && /^[1-9][0-9]{0,3}$/.test(params.listPage) ? Number(params.listPage) : 1;
+  const page = pageNumber(params.page);
+  const listPage = pageNumber(params.listPage);
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
-  const [accounts, wallet, history] = await Promise.all([
-    listCustomerAccounts(page, id, id ? "" : customerCodeSearchTerm(search)).catch(() => null),
+  const report = id ? null : await getOrderReport().catch(() => null);
+  const buyerIds = Array.from(report?.ordersByCustomer.keys() ?? []);
+  const [accounts, wallet, history, purchases] = await Promise.all([
+    listCustomerAccounts(page, id, id ? "" : customerCodeSearchTerm(search), buyerIds).catch(() => null),
     id ? readWalletReview(id, false).catch(() => null) : null,
     id ? listCustomerWithdrawalHistory(id, page).catch(() => null) : null,
+    id ? getOrderHistory(id).catch(() => null) : null,
   ]);
+  const orders = purchases?.kind === "available" ? purchases.orders : [];
+  const orderPages = Math.max(1, Math.ceil(orders.length / accountPageSize));
+  const ordersPage = Math.min(pageNumber(params.ordersPage), orderPages);
+  const orderOffset = (ordersPage - 1) * accountPageSize;
+  const visibleOrders = orders.slice(orderOffset, orderOffset + accountPageSize);
+  const images = await getOrderImages(visibleOrders);
   const account = accounts?.[0];
-  if (id && accounts && !account) notFound();
+  if (id && accounts && !account && !orders.length) notFound();
   const name = account?.name?.trim();
   const profileName = name || account?.email || "Hồ sơ khách hàng";
   const initials = name
@@ -44,8 +60,9 @@ export default async function CustomerAccounts({ searchParams }: {
     : account?.email?.slice(0, 1).toLocaleUpperCase("vi") || "KH";
   const hasNext = (id ? history?.length ?? 0 : accounts?.length ?? 0) > accountPageSize;
   const query: Record<string, string> = search ? { q: search } : {};
-  const pageLink = (n: number) => `${route}?${new URLSearchParams({
+  const pageLink = (n: number, orderPage = ordersPage) => `${route}?${new URLSearchParams({
     ...query, ...(id ? { customer: id, listPage: String(listPage) } : {}), page: String(n),
+    ...(id && orderPage > 1 ? { ordersPage: String(orderPage) } : {}),
   })}`;
   const listQuery = new URLSearchParams({ ...query, ...(listPage > 1 ? { page: String(listPage) } : {}) });
   const listLink = listQuery.size ? `${route}?${listQuery}` : route;
@@ -102,7 +119,62 @@ export default async function CustomerAccounts({ searchParams }: {
               </>
             ) : <p role="alert">Chưa tải được số dư ví. Hãy thử tải lại trang.</p>}
           </section>
-          <section className="converter admin-account-section" aria-labelledby="customer-history">
+          <section className="converter admin-account-section report-list" id="purchases" aria-labelledby="customer-purchases">
+            <div className="page-toolbar">
+              <h2 id="customer-purchases">Lịch sử mua sắm</h2>
+              <Link href={`/quan-tri?days=${ORDER_HISTORY_DAYS}&q=${id}`} prefetch={false} className="guide-link">
+                Xem biểu đồ và bộ lọc
+              </Link>
+            </div>
+            {purchases?.kind !== "available" ? (
+              <p role="alert">Chưa tải được lịch sử mua sắm. Hãy thử tải lại trang.</p>
+            ) : (
+              <>
+                <p className="wallet-note">
+                  {purchases.simulation && "Dữ liệu mô phỏng · "}
+                  {orders.length} đơn trong {ORDER_HISTORY_DAYS} ngày gần đây
+                  {purchases.updatedAt !== null && ` · Cập nhật lúc ${time.format(purchases.updatedAt)}`}
+                </p>
+                {purchases.stale && <p role="status">Đang hiển thị dữ liệu từ lần đồng bộ thành công gần nhất.</p>}
+                {purchases.partial && <p role="status">Báo cáo chưa đầy đủ. Một số đơn có thể chưa hiển thị.</p>}
+                {orders.length > 0 && (
+                  <div className="report-scroll">
+                    <table aria-labelledby="customer-purchases">
+                      <thead>
+                        <tr>
+                          <th>Ảnh</th><th>Ngày đặt</th><th>Mã đơn</th><th>Sàn</th><th>Trạng thái</th><th>Tiền hoàn</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleOrders.map(order => (
+                          <tr key={orderKey(order)}>
+                            <td><OrderThumbnail image={images.get(orderKey(order))} name={order.productName} /></td>
+                            <td>{order.date ? <time dateTime={order.date}>{order.date.split("-").reverse().join("/")}</time> : "—"}</td>
+                            <td><code>{order.id}</code></td>
+                            <td>{PLATFORM_NAMES[order.platform]}{orderSource(order) && <small>{orderSource(order)}</small>}</td>
+                            <td><span className="order-status" data-status={order.status}>{orderStatusLabels[order.status]}</span></td>
+                            <td>{order.cashback === null ? "Chưa xác định" : money.format(order.cashback)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {orderPages > 1 && (
+                  <nav className="order-pagination" aria-label="Phân trang lịch sử mua sắm">
+                    <span>Trang {ordersPage} / {orderPages}</span>
+                    <div>
+                      {ordersPage > 1 && <Link className="action secondary-action" prefetch={false}
+                        href={`${pageLink(page, ordersPage - 1)}#purchases`}>Trang trước</Link>}
+                      {ordersPage < orderPages && <Link className="action secondary-action" prefetch={false}
+                        href={`${pageLink(page, ordersPage + 1)}#purchases`}>Trang sau</Link>}
+                    </div>
+                  </nav>
+                )}
+              </>
+            )}
+          </section>
+          <section className="converter admin-account-section" id="withdrawals" aria-labelledby="customer-history">
             <h2 id="customer-history">Lịch sử rút tiền</h2>
             {!history ? <p role="alert">Chưa tải được lịch sử. Hãy thử tải lại trang.</p> : history.length === 0 ? <p>Không có yêu cầu rút tiền trên trang này.</p> : (
               <ul className="admin-account-list admin-withdrawal-history">
@@ -151,6 +223,10 @@ export default async function CustomerAccounts({ searchParams }: {
                   <div>
                     <Link className="guide-link admin-customer-link" href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}`}>{entry.name || entry.email || "Xem hồ sơ khách hàng"}</Link>
                     {entry.name && entry.email && <p>{entry.email}</p>}
+                    <Link className="guide-link" prefetch={false}
+                      href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}#purchases`}>
+                      Lịch sử mua sắm{report && ` (${report.ordersByCustomer.get(entry.id)?.length ?? 0})`}
+                    </Link>
                   </div>
                   <CustomerCodeLabel id={entry.id} />
                   <dl className="admin-customer-login">
@@ -164,11 +240,11 @@ export default async function CustomerAccounts({ searchParams }: {
         </section>
       )}
       {(page > 1 || hasNext) && (
-        <nav className="order-pagination" aria-label="Phân trang">
+        <nav className="order-pagination" aria-label={id ? "Phân trang lịch sử rút tiền" : "Phân trang danh sách tài khoản"}>
           <span>Trang {page}</span>
           <div>
-            {page > 1 && <Link className="action secondary-action" href={pageLink(page - 1)}>Trang trước</Link>}
-            {hasNext && <Link className="action secondary-action" href={pageLink(page + 1)}>Trang sau</Link>}
+            {page > 1 && <Link className="action secondary-action" href={pageLink(page - 1) + (id ? "#withdrawals" : "")}>Trang trước</Link>}
+            {hasNext && <Link className="action secondary-action" href={pageLink(page + 1) + (id ? "#withdrawals" : "")}>Trang sau</Link>}
           </div>
         </nav>
       )}

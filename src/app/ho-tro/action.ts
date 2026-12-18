@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { getCustomer } from "@/lib/auth";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { getSupportDelivery, sendSupportMail } from "@/lib/support-mail";
+import { getSupportDelivery, sendSupportMail, supportReplyEmail } from "@/lib/support-mail";
 import { parseSupportRequest, supportTopics, type SupportResult } from "@/lib/support-request";
 import { PLATFORM_NAMES } from "@/types/affiliate";
 
@@ -19,10 +19,12 @@ export async function submitSupport(_previous: SupportResult, form: FormData): P
   if (!request) return "invalid";
   const delivery = getSupportDelivery();
   if (!delivery) return "unavailable";
+  const replyTo = supportReplyEmail(customer.email, form);
+  if (delivery.mode === "email" && !replyTo) return "invalid";
   if (!checkSupportLimit(customer.cashbackId).allowed) return "rate-limited";
 
   return sendSupportMail(delivery, {
     ...request, topic: supportTopics[request.topic], marketplace: PLATFORM_NAMES[request.platform],
-    customerId: customer.cashbackId, replyTo: customer.email,
+    customerId: customer.cashbackId, replyTo,
   });
 }

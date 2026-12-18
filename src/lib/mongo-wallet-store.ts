@@ -37,7 +37,6 @@ interface WalletState {
 
 export interface OrderSnapshot {
   checkedAt: number;
-  completeFrom: string;
   disputed: string[];
   credits: { order_id: string; customer_id: string; sale_date: string; amount: number }[];
 }
@@ -48,6 +47,7 @@ export function openMongoWallet(uri: string, database = "muahoantien") {
   const db = client.db(database);
   return {
     client,
+    members: db.collection<import("./members").Member>("vivui_members"),
     accounts: db.collection<{ _id: string; name: string | null; email: string; last_login: Date }>("wallet_accounts"),
     credits: db.collection<Credit>("wallet_credits"),
     withdrawals: db.collection<Withdrawal>("wallet_withdrawals"),
@@ -98,10 +98,7 @@ export async function reconcileMongo(store: MongoWallet, session: ClientSession,
   if (snapshot.disputed.length) {
     await store.credits.updateMany({ _id: { $in: snapshot.disputed } }, { $set: { amount: Long.ZERO, disputed: true } }, { session });
   }
-  await store.credits.updateMany({
-    _id: { $nin: snapshot.credits.map(credit => credit.order_id) },
-    sale_date: { $gte: snapshot.completeFrom }, amount: { $gt: Long.ZERO },
-  }, { $set: { amount: Long.ZERO } }, { session });
+  // RioHub only reports its own orders. Absence cannot reverse an earlier credit.
   await store.state.updateOne({ _id: "wallet" }, { $set: { checked_at: snapshot.checkedAt } }, { session });
 }
 

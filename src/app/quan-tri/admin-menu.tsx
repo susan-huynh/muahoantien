@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 const destinations = [
+  { id: "overview", href: "/quan-tri", label: "Tổng quan và đơn hàng", icon: "M3 3v18h18M8 16v-5m5 5V5m5 11V9" },
   { id: "withdrawals", href: "/quan-tri/rut-tien", label: "Yêu cầu rút tiền",
     icon: "M4 7V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1M4 7h16v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm11 7h4" },
   { id: "accounts", href: "/quan-tri/tai-khoan", label: "Quản lý tài khoản",

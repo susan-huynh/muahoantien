@@ -18,7 +18,18 @@ export async function recordCustomerLogin(id: string, name: string | null, email
   `, [id, name, email, profile.last_login]);
 }
 
-export async function listCustomerAccounts(page: number, id?: string, search = "") {
+export async function orderCustomers(ids: string[]) {
+  if (!ids.length) return [];
+  if (mongoBackendSelected()) {
+    const accounts = await database()?.accounts.find({ _id: { $in: ids } }, { projection: { name: 1, email: 1 } }).toArray();
+    return accounts?.map(row => ({ id: row._id, name: row.name, email: row.email })) ?? [];
+  }
+  const result = await walletPool()?.query<Pick<Account, "id" | "name" | "email">>(
+    "SELECT id,name,email FROM wallet_accounts WHERE id = ANY($1::text[])", [ids]);
+  return result?.rows ?? [];
+}
+
+export async function listCustomerAccounts(page: number, id?: string, search = "", buyerIds: string[] = []) {
   const offset = (page - 1) * accountPageSize;
   const limit = accountPageSize + 1;
   if (mongoBackendSelected()) {
@@ -56,6 +67,12 @@ export async function listCustomerAccounts(page: number, id?: string, search = "
         ...window,
         { $set: { name: null, email: null, last_login: null, priority: 2 } },
       ] } },
+      ...(buyerIds.length ? [{
+        $unionWith: { pipeline: [
+          { $documents: buyerIds.filter(buyer => literal.test(buyer)).map(_id => ({ _id, priority: 3 })) },
+          ...window,
+        ] },
+      }] : []),
       { $sort: { priority: 1 } },
       { $group: { _id: "$_id", profile: { $first: "$$ROOT" } } },
       { $project: { _id: 0, id: "$_id", name: "$profile.name", email: "$profile.email", last_login: "$profile.last_login" } },
@@ -69,6 +86,7 @@ export async function listCustomerAccounts(page: number, id?: string, search = "
       SELECT id FROM wallet_accounts WHERE $1::text IS NULL OR id = $1
       UNION SELECT customer_id FROM wallet_withdrawals WHERE $1 IS NULL OR customer_id = $1
       UNION SELECT customer_id FROM wallet_credits WHERE $1 IS NULL OR customer_id = $1
+      UNION SELECT unnest($5::text[])
     )
     SELECT c.id, COALESCE(a.name, w.customer_name) AS name, a.email, a.last_login
     FROM customers c LEFT JOIN wallet_accounts a ON a.id = c.id
@@ -80,7 +98,7 @@ export async function listCustomerAccounts(page: number, id?: string, search = "
       OR strpos(lower(COALESCE(a.name, w.customer_name)), lower($2)) > 0
       OR strpos(lower(a.email), lower($2)) > 0
     ORDER BY c.id LIMIT $3 OFFSET $4
-  `, [id ?? null, search, limit, id ? 0 : offset]);
+  `, [id ?? null, search, limit, id ? 0 : offset, buyerIds]);
   return result.rows;
 }
 

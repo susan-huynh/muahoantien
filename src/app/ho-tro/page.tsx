@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getCustomer, googleLoginEnabled } from "@/lib/auth";
+import { getCustomer, loginOptions } from "@/lib/auth";
 import { getSupportDelivery, getSupportEmail } from "@/lib/support-mail";
-import { AccountAction } from "../dang-nhap/account-action";
+import { LoginForm } from "../dang-nhap/login-form";
 import { SupportForm } from "./support-form";
 import { SiteHeader } from "../site-header";
 
@@ -28,8 +28,8 @@ export default async function SupportPage() {
           <SupportForm requestId={randomUUID()} simulation={delivery.mode === "simulation"} replyEmail={customer.email} />
         ) : (
           <div className="converter-form account-content">
-            {!delivery ? <p>Form hỗ trợ hiện chưa sẵn sàng.</p> : <p>Đăng nhập bằng Google để gửi yêu cầu về đơn bị thiếu hoặc khoản hoàn chậm.</p>}
-            {!customer && delivery && googleLoginEnabled && <AccountAction callbackUrl="/ho-tro" />}
+            {!delivery ? <p>Form hỗ trợ hiện chưa sẵn sàng.</p> : <p>Đăng nhập để gửi yêu cầu về đơn bị thiếu hoặc khoản hoàn chậm.</p>}
+            {!customer && delivery && <LoginForm options={loginOptions} callbackUrl="/ho-tro" />}
             {email && <p>Gửi email cho bộ phận hỗ trợ tại <a className="guide-link" href={`mailto:${email}`}>{email}</a>.</p>}
           </div>
         )}

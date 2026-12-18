@@ -7,12 +7,7 @@ export const PLATFORM_NAMES: Record<Platform, string> = {
 };
 
 export interface AffiliateConfig {
-  mockMode?: boolean;
-  apiKey?: string;
-  affiliateId?: string;
-  apiEndpoint?: string;
-  tiktokApiEndpoint?: string;
-  campaignIds?: Partial<Record<Platform, string>>;
+  mockMode: boolean;
 }
 
 export interface ConvertRequest {

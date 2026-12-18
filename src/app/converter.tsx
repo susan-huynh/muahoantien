@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { PLATFORM_NAMES as platforms, type ConvertRequest, type ConvertResult } from "@/types/affiliate";
+import { LoginForm, pendingLink, type LoginOptions } from "./dang-nhap/login-form";
 import { SiteHeader } from "./site-header";
 
 const steps = [
@@ -10,9 +11,6 @@ const steps = [
   ["external", "Mua qua link mới", "Đặt hàng qua link vừa tạo. Xem tiến độ trong mục Đơn hàng."],
   ["check", "Nhận tiền vào ví", "Sau khi đối soát, tiền được cộng vào ví. Bạn có thể yêu cầu rút về ngân hàng."],
 ] as const;
-const supportedPlatforms = Object.values(platforms);
-const platformList = new Intl.ListFormat("vi").format(supportedPlatforms);
-
 const iconPaths = {
   link: "M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5",
   arrow: "M4 12h15m-6-6 6 6-6 6",
@@ -31,8 +29,9 @@ function Icon({ name, className }: { name: keyof typeof iconPaths; className?: s
   );
 }
 
-export function Converter({ signedIn }: { signedIn: boolean }) {
+export function Converter({ signedIn, options }: { signedIn: boolean; options: LoginOptions }) {
   const [input, setInput] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [invalidInput, setInvalidInput] = useState(false);
@@ -58,11 +57,14 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
     inputRef.current?.focus();
   }
 
-  async function convert(event: FormEvent<HTMLFormElement>) {
+  function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void convertLink(input.trim());
+  }
+
+  async function convertLink(url: string) {
     if (requestInFlight.current) return;
     resetFeedback();
-    const url = input.trim();
     if (!url) {
       setInvalidInput(true);
       setError("Hãy dán link sản phẩm hoặc đoạn chia sẻ để tiếp tục.");
@@ -70,6 +72,10 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
       return;
     }
 
+    if (!signedIn) {
+      dialog.current?.showModal();
+      return;
+    }
     requestInFlight.current = true;
     setPending(true);
     try {
@@ -79,6 +85,10 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      if (response.status === 401) {
+        dialog.current?.showModal();
+        return;
+      }
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
         setInvalidInput(response.status === 400);
@@ -94,6 +104,25 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
       setPending(false);
     }
   }
+
+  const resumeConversion = useEffectEvent(() => {
+    const link = pendingLink(true);
+    history.replaceState(history.state, "", "/#converter");
+    if (input || requestInFlight.current) return;
+    if (link) {
+      setInput(link);
+      void convertLink(link);
+    } else {
+      inputRef.current?.focus();
+    }
+  });
+
+  useEffect(() => {
+    if (signedIn && new URLSearchParams(location.search).get("resume") === "1") {
+      const timer = window.setTimeout(() => resumeConversion(), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [signedIn]);
 
   async function copyLink(link: string) {
     try {
@@ -118,16 +147,23 @@ export function Converter({ signedIn }: { signedIn: boolean }) {
     <>
       <SiteHeader signedIn={signedIn} home />
 
+      <dialog ref={dialog} className="login-dialog" aria-labelledby="login-title">
+        <div className="login-heading">
+          <h2 id="login-title">Tạo link với Ví Vui</h2>
+          <button type="button" aria-label="Đóng" onClick={() => dialog.current?.close()}>×</button>
+        </div>
+        <LoginForm options={options} callbackUrl="/#converter" productLink={input.trim()} />
+      </dialog>
       <main className="home-main">
         <section className="hero" aria-labelledby="page-title" data-enter>
           <div className="wrap">
             <div className="hero-text">
               <div className="intro">
                 <h1 id="page-title">Mua sắm thả ga, <span>tiền về vui ví.</span></h1>
-                <p className="intro-copy">Dán link sản phẩm để tạo link hoàn tiền. Theo dõi đơn hàng và tiền hoàn trong Tài khoản.</p>
+                <p className="intro-copy">Dán link sản phẩm TikTok Shop để tạo link hoàn tiền. Theo dõi đơn hàng và tiền hoàn trong Tài khoản.</p>
                 <p className="marketplaces">
-                  Hỗ trợ {supportedPlatforms.length} sàn mua sắm
-                  <strong>{platformList}</strong>
+                  Sàn được hỗ trợ
+                  <strong>{platforms.tiktok}</strong>
                 </p>
                 <a href="#cach-su-dung" className="guide-link mobile-guide">Cách sử dụng</a>
               </div>

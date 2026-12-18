@@ -9,6 +9,11 @@ export function getSupportEmail() {
   return emailAddress(process.env.SUPPORT_EMAIL);
 }
 
+export function supportReplyEmail(accountEmail: string | null | undefined, form: FormData) {
+  const value = accountEmail || form.get("replyEmail");
+  return typeof value === "string" && value.length <= 254 ? emailAddress(value) : null;
+}
+
 type Delivery = { mode: "simulation" } | { mode: "email"; from: string; to: string; key: string };
 
 export function getSupportDelivery(env: Partial<NodeJS.ProcessEnv> = process.env): Delivery | null {

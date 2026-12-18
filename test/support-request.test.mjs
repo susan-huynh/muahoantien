@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseSupportRequest, supportMessageLimit } from "../src/lib/support-request.ts";
-import { getSupportDelivery, sendSupportMail } from "../src/lib/support-mail.ts";
+import { getSupportDelivery, sendSupportMail, supportReplyEmail } from "../src/lib/support-mail.ts";
 
 const formValues = {
   requestId: "eb70a223-956e-4cbe-8014-eb52fb76465c",
@@ -13,6 +13,14 @@ function formWith(values = {}) {
   for (const [name, value] of Object.entries({ ...formValues, ...values })) form.set(name, value);
   return form;
 }
+
+test("support accepts a contact address only when the signed-in account has no email", () => {
+  const form = formWith({ replyEmail: "reply@example.com" });
+  assert.equal(supportReplyEmail(null, form), "reply@example.com");
+  assert.equal(supportReplyEmail("account@example.com", form), "account@example.com");
+  assert.equal(supportReplyEmail(undefined, formWith()), null);
+  assert.equal(supportReplyEmail("", formWith({ replyEmail: "a@b.vn\nBcc: x@y.vn" })), null);
+});
 
 test("support request accepts both issues and all three marketplaces", () => {
   for (const topic of ["missing", "delayed"]) {

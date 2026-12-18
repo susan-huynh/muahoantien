@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { getCustomer, googleLoginEnabled, isWalletAdmin } from "@/lib/auth";
+import { getCustomer, loginOptions, isWalletAdmin } from "@/lib/auth";
 import { cashbackPercent, ORDER_HISTORY_DAYS } from "@/lib/order-history";
+import { LoginForm } from "./login-form";
+import { ReferralPanel } from "./referral-panel";
 import { AccountAction } from "./account-action";
 import { AccountSections } from "./account-sections";
 import { ProfileAvatar } from "./profile-avatar";
@@ -20,7 +22,7 @@ export default async function AccountPage({
 }) {
   const [customer, params] = await Promise.all([getCustomer(), searchParams]);
   if (customer) {
-    const displayName = customer.name?.trim() || "Tài khoản Google";
+    const displayName = customer.name?.trim() || "Thành viên Ví Vui";
     const ordersPage = typeof params.ordersPage === "string" && /^[1-9][0-9]{0,3}$/.test(params.ordersPage)
       ? Number(params.ordersPage)
       : 1;
@@ -45,7 +47,7 @@ export default async function AccountPage({
               <OrderHistory customerId={customer.cashbackId} requestedPage={ordersPage}
                 requestedMonth={typeof params.ordersMonth === "string" ? params.ordersMonth : undefined} />
             </Suspense>
-            <p className="order-footnote">Đơn đủ điều kiện từ Shopee, Lazada và TikTok Shop được hoàn {cashbackPercent()}% hoa hồng ghi nhận. Số tiền dự kiến có thể thay đổi sau khi đối soát.</p>
+            <p className="order-footnote">Đơn hàng đủ điều kiện được hoàn {cashbackPercent()}% hoa hồng ghi nhận. Số tiền dự kiến có thể thay đổi sau khi đối soát.</p>
           </section>,
           "thong-tin-tai-khoan": <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
             <div className="profile-cover" aria-hidden="true" />
@@ -55,9 +57,10 @@ export default async function AccountPage({
               {customer.email && <p>{customer.email}</p>}
               <nav className="account-links" aria-label="Tiện ích tài khoản">
                 <Link className="action primary-action" href="/ho-tro">Hỗ trợ đơn hàng</Link>
-                {isWalletAdmin(customer.cashbackId) && <Link className="action secondary-action" href="/quan-tri/rut-tien" prefetch={false}>Quản trị rút tiền</Link>}
-                <AccountAction signedIn />
+                {isWalletAdmin(customer.cashbackId) && <Link className="action secondary-action" href="/quan-tri" prefetch={false}>Quản trị</Link>}
+                <AccountAction />
               </nav>
+              <ReferralPanel customerId={customer.cashbackId} />
             </div>
           </section>,
         }} />
@@ -68,7 +71,7 @@ export default async function AccountPage({
 
   const loginError = params.error === "AccessDenied"
     ? "Google chưa xác nhận email cho tài khoản này. Hãy thử một tài khoản Google có email đã xác minh."
-    : "Không hoàn tất được đăng nhập Google. Vui lòng thử lại.";
+    : "Không hoàn tất được đăng nhập. Vui lòng thử lại.";
 
   return (
     <>
@@ -81,10 +84,8 @@ export default async function AccountPage({
           <p>Đăng nhập trước khi tạo link để theo dõi đơn hàng và tiền hoàn trong tài khoản.</p>
         </div>
         <div className="converter converter-form account-content access-card">
-          {params.error && googleLoginEnabled && <p className="error-message" role="alert">{loginError}</p>}
-          {googleLoginEnabled
-            ? <AccountAction />
-            : <p className="error-message" role="status">Đăng nhập Google chưa sẵn sàng. Bạn vẫn có thể tạo link với tư cách khách.</p>}
+          {params.error && <p className="error-message" role="alert">{loginError}</p>}
+          <LoginForm options={loginOptions} callbackUrl="/dang-nhap" retryLogin={Boolean(params.error)} />
         </div>
       </section>
     </main>

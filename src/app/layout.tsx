@@ -3,7 +3,7 @@ import Script from "next/script";
 import "./globals.css";
 
 const title = "Ví Vui — Mua sắm thả ga, tiền về vui ví.";
-const description = "Tạo link hoàn tiền từ link sản phẩm Shopee, Lazada hoặc TikTok Shop.";
+const description = "Tạo link hoàn tiền từ link sản phẩm TikTok Shop.";
 const siteOrigin = URL.parse(process.env.NEXTAUTH_URL?.trim() ?? "")?.origin;
 
 export const metadata: Metadata = {
