@@ -6,20 +6,31 @@ import { MongoClient, type Collection } from "mongodb";
 import type { Platform } from "@/types/affiliate";
 import { isCustomerTrackingId, readTrackingTag } from "./tiktok-attribution";
 import { rioConfig, rioOrders, rioProducts } from "./riohub";
+import { summarizeRioOrder } from "./riohub-commission";
 import { walletOrderKey } from "./wallet-order-key";
 import { createOrderReportCache } from "./order-report-cache";
 
 export const ORDER_HISTORY_DAYS = 90;
 
 export const orderStatusLabels = {
-  pending: "Chờ đối soát",
-  confirmed: "Đã đối soát",
+  awaitingPayment: "Đã đặt · Chờ thanh toán",
+  pending: "Đã đặt · Chờ duyệt",
+  confirmed: "Đã duyệt",
   partial: "Đối soát một phần",
-  refunded: "TikTok đã hoàn tiền đơn hàng",
+  cancelled: "Đã hủy",
+  refunded: "TikTok đã hoàn tiền",
   rejected: "Không được duyệt",
   unknown: "Chưa rõ trạng thái",
 };
 export type ReconciliationStatus = keyof typeof orderStatusLabels;
+
+export function awaitingApproval(status: ReconciliationStatus) {
+  return status === "pending" || status === "awaitingPayment";
+}
+
+function reversed(status: ReconciliationStatus) {
+  return status === "rejected" || status === "cancelled" || status === "refunded";
+}
 
 interface MarketplaceOrder {
   id: string;
@@ -94,7 +105,7 @@ export function cashbackPercent() {
 }
 
 function cashbackAmount(status: ReconciliationStatus, value: unknown): number | null {
-  if (status === "rejected" || status === "refunded") return 0;
+  if (reversed(status)) return 0;
   if (status === "unknown" || status === "partial") return null;
   if (typeof value !== "number" && !(typeof value === "string" && /^\d+(\.\d+)?$/.test(value))) return null;
   const commission = Number(value);
@@ -386,10 +397,7 @@ async function readRioHub(): Promise<Report> {
       disputed.add(orderKey({ platform: "tiktok", id }));
       continue;
     }
-    const status = items.some(item => item.status === "pending") ? "pending" :
-      items.some(item => item.status === "confirmed") ? "confirmed" :
-      items.every(item => item.status === "refunded") ? "refunded" : "rejected";
-    const amount = items.reduce((sum, item) => sum + item.amount, 0);
+    const { status, amount } = summarizeRioOrder(items);
     const product = items.find(item => item.productId) ?? items[0];
     const orders = ordersByCustomer.get(customer) ?? [];
     orders.push({
@@ -555,7 +563,9 @@ export async function getWalletOrderSnapshot(force = false) {
   const credits = [];
   for (const [customerId, orders] of report.ordersByCustomer) {
     for (const order of orders) {
-      if (order.date && order.cashback !== null && (order.status === "confirmed" || order.status === "rejected" || order.status === "refunded")) {
+      // Keep the order visible, but don't reconcile an incomplete settlement.
+      if (order.merchant === "riohub" && order.status === "confirmed" && order.cashback === null) return null;
+      if (order.date && order.cashback !== null && (order.status === "confirmed" || reversed(order.status))) {
         const amount = order.cashback;
         credits.push({ order_id: walletOrderKey(orderKey(order)), customer_id: customerId, sale_date: order.date, amount });
       }

@@ -9,6 +9,7 @@ import { AccountAction } from "./account-action";
 import { AccountSections } from "./account-sections";
 import { ProfileAvatar } from "./profile-avatar";
 import { OrderHistory } from "./order-history";
+import { OrderRefresh } from "../order-refresh";
 import { WalletPanel } from "./wallet-panel";
 import { SiteHeader } from "../site-header";
 
@@ -39,6 +40,7 @@ export default async function AccountPage({
             </Suspense>
           ),
           "lich-su-don": <section className="converter order-card" id="lich-su-don" aria-labelledby="orders-title" tabIndex={-1}>
+            <OrderRefresh />
             <header className="converter-head order-card-header">
               <h2 id="orders-title">Lịch sử đơn hàng</h2>
               <p>{ORDER_HISTORY_DAYS} ngày gần đây</p>
@@ -47,7 +49,7 @@ export default async function AccountPage({
               <OrderHistory customerId={customer.cashbackId} requestedPage={ordersPage}
                 requestedMonth={typeof params.ordersMonth === "string" ? params.ordersMonth : undefined} />
             </Suspense>
-            <p className="order-footnote">Đơn hàng đủ điều kiện được hoàn {cashbackPercent()}% hoa hồng ghi nhận. Số tiền dự kiến có thể thay đổi sau khi đối soát.</p>
+            <p className="order-footnote">Trang tự cập nhật khi đang mở. Đơn được duyệt sẽ được hoàn {cashbackPercent()}% hoa hồng thực tế. Tiền dự kiến có thể thay đổi khi đối soát.</p>
           </section>,
           "thong-tin-tai-khoan": <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
             <div className="profile-cover" aria-hidden="true" />

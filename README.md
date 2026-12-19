@@ -44,6 +44,8 @@ Khi chạy local, lưu các giá trị vào `.env.local`. Trên Railway, lưu ch
 
 Máy chủ đọc GET /partner/tiktok/affiliate/orders của RioHub trong 90 ngày, mặc định mỗi 15 phút. Các dòng SKU được gộp theo đơn. Khi đối soát, dùng actual_commission đã gồm điều chỉnh. Nếu có AFFILIATE_API_KEY, máy chủ đọc thêm báo cáo AccessTrade 90 ngày để tiếp tục theo dõi các đơn cũ, kể cả đơn chờ đối soát. Hai nguồn được khớp theo sàn và mã đơn. Quản trị viên mở Quản lý tài khoản, chọn người mua để xem lịch sử. Đơn cũ đã ghi có vẫn hiển thị từ dữ liệu ví. Chỉ xử lý thay đổi được báo cáo rõ ràng.
 
+Trang Đơn hàng, bảng tổng quan và lịch sử mua sắm trong quản trị tự làm mới sau mỗi 90 giây khi đang hiển thị. Chỉ đơn đã xuất hiện trong báo cáo và khớp mã theo dõi đã ký mới được gắn với khách. Khi thiếu `sub_id`, hệ thống kiểm tra `trace_id` của link SPECIFIC hoặc cặp `sub1` và `sub2` có chữ ký hợp lệ. Tạo link không tạo đơn. Đơn đang chờ được hiển thị ngay cả khi chưa có hoa hồng dự kiến. Đơn đã duyệt cần có hoa hồng thực tế để đồng bộ tiền vào ví.
+
 Đặt `ORDER_SYNC_INTERVAL_SECONDS=0` để tắt lịch chạy nền. Có thể đổi chu kỳ từ 120 đến 86.400 giây cho chế độ thật. Bản localhost dùng MongoDB ở chế độ mô phỏng mặc định cập nhật `order_history_demo` mỗi 30 giây, tối thiểu 10 giây, và chỉ cập nhật phần hiển thị lịch sử đơn. Lịch nền chạy khi tiến trình web hoạt động. Nếu Railway cho dịch vụ ngủ, đồng bộ tiếp tục khi dịch vụ thức.
 
 `CASHBACK_COMMISSION_PERCENT` là số nguyên từ 0 đến 100, mặc định 80. Tiền hoàn dự kiến lấy hoa hồng publisher (`pub_commission`) nhân với tỷ lệ này, làm tròn xuống đến đồng. Đơn bị từ chối hiển thị 0 ₫. Đơn đối soát một phần chờ xác định hoa hồng đủ điều kiện. Số dư và chi trả thực tế là quy trình riêng.

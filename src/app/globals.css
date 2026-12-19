@@ -515,9 +515,9 @@ html:has(.login-dialog[open]) { overflow: hidden; }
 .order-cashback { text-align: end; }
 .order-cashback dd { color: var(--green-dark); font-weight: 700; font-variant-numeric: tabular-nums; }
 .order-status { display: inline-block; width: fit-content; max-width: 100%; border-radius: .375rem; padding: .2rem .45rem; background: var(--page); color: var(--muted); font-size: .75rem; font-weight: 600; }
-.order-status[data-status="pending"] { background: var(--warning-bg); color: var(--warning-text); }
+.order-status:is([data-status="pending"], [data-status="awaitingPayment"]) { background: var(--warning-bg); color: var(--warning-text); }
 .order-status[data-status="confirmed"], .order-status[data-status="partial"] { background: var(--lime); color: var(--green-dark); }
-.order-status:is([data-status="rejected"], [data-status="refunded"]) { background: var(--error-bg); color: var(--error-text); }
+.order-status:is([data-status="rejected"], [data-status="cancelled"], [data-status="refunded"]) { background: var(--error-bg); color: var(--error-text); }
 .order-footnote { border-top: 1px solid var(--line); }
 .order-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .75rem clamp(.85rem, 2vw, 1.5rem); border-top: 1px solid var(--line); color: var(--muted); font-size: .875rem; }
 .order-pagination > div { display: flex; flex-wrap: wrap; gap: .5rem; }

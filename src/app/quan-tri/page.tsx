@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCustomer, isWalletAdmin } from "@/lib/auth";
-import { getOrderImages, getOrderReport, orderKey, orderSource, orderStatusLabels as statuses } from "@/lib/order-history";
+import { awaitingApproval, getOrderImages, getOrderReport, orderKey, orderSource, orderStatusLabels as statuses } from "@/lib/order-history";
+import { OrderRefresh } from "../order-refresh";
 import { OrderThumbnail } from "../order-thumbnail";
 import { orderCustomers } from "@/lib/customer-accounts";
 import { customerCodeSearchTerm } from "@/lib/customer-code";
@@ -46,12 +47,16 @@ export default async function Dashboard({ searchParams }: {
   }).sort((a,b) => (b.date ?? "").localeCompare(a.date ?? "") || b.id.localeCompare(a.id));
   let confirmed = 0;
   let pending = 0;
+  let missingEstimate = 0;
   const counts = { shopee: 0, lazada: 0, tiktok: 0 };
   for (const order of orders) {
     counts[order.platform]++;
     if (order.date) daily.set(order.date, (daily.get(order.date) ?? 0) + 1);
     if (order.status === "confirmed") confirmed += order.cashback ?? 0;
-    if (order.status === "pending") pending += order.cashback ?? 0;
+    if (awaitingApproval(order.status)) {
+      if (order.cashback === null) missingEstimate++;
+      else pending += order.cashback;
+    }
   }
   const peak = Math.max(1, ...daily.values());
   const pages = Math.max(1, Math.ceil(orders.length / pageSize));
@@ -62,6 +67,7 @@ export default async function Dashboard({ searchParams }: {
   const share = (n: number) => orders.length ? n * 100 / orders.length + "%" : "0%";
 
   return <>
+    <OrderRefresh />
     <SiteHeader signedIn />
     <main id="main-content" className="wrap member-main account-main dashboard">
       <div className="page-toolbar">
@@ -95,8 +101,10 @@ export default async function Dashboard({ searchParams }: {
         <dl className="report-stats">
           <div><dt>Đơn hàng</dt><dd>{orders.length.toLocaleString("vi-VN")}</dd></div>
           <div><dt>Khách có đơn</dt><dd>{new Set(orders.map(order => order.customer)).size}</dd></div>
-          <div><dt>Hoàn đã đối soát</dt><dd>{currency.format(confirmed)}</dd></div>
-          <div><dt>Hoàn dự kiến chờ duyệt</dt><dd>{currency.format(pending)}</dd></div>
+          <div><dt>Tiền hoàn đã duyệt</dt><dd>{currency.format(confirmed)}</dd></div>
+          <div><dt>Hoàn dự kiến chờ duyệt</dt><dd>{currency.format(pending)}</dd>
+            {missingEstimate > 0 && <small>Chưa tính {missingEstimate} đơn đang cập nhật hoa hồng</small>}
+          </div>
         </dl>
         <div className="report-charts">
           <section className="converter">
@@ -144,7 +152,7 @@ export default async function Dashboard({ searchParams }: {
                     {person?.name && <small>{person.email}</small>}</td>
                   <td>{PLATFORM_NAMES[order.platform]}{source && <small>{source}</small>}</td>
                   <td><span className="order-status" data-status={order.status}>{statuses[order.status]}</span></td>
-                  <td>{order.cashback === null ? "—" : currency.format(order.cashback)}</td>
+                  <td>{order.cashback === null ? "Đang cập nhật" : currency.format(order.cashback)}</td>
                 </tr>;
               })}</tbody>
             </table>

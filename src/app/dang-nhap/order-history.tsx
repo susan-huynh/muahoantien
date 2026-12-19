@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getOrderHistory, getOrderImages, orderKey, ORDER_HISTORY_DAYS, orderSource, orderStatusLabels } from "@/lib/order-history";
+import { awaitingApproval, getOrderHistory, getOrderImages, orderKey, ORDER_HISTORY_DAYS, orderSource, orderStatusLabels } from "@/lib/order-history";
 import { PLATFORM_NAMES } from "@/types/affiliate";
 import { OrderThumbnail } from "../order-thumbnail";
 
@@ -107,8 +107,8 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
                     <p><span className="order-status" data-status={order.status}>{orderStatusLabels[order.status]}</span></p>
                   </div>
                   <dl className="order-cashback">
-                    <dt>{order.status === "pending" ? "Hoàn dự kiến" : "Tiền hoàn Ví Vui"}</dt>
-                    <dd>{order.cashback === null ? "Chưa xác định" : currency.format(order.cashback)}</dd>
+                    <dt>{awaitingApproval(order.status) ? "Hoàn dự kiến" : "Tiền hoàn Ví Vui"}</dt>
+                    <dd>{order.cashback === null ? "Đang cập nhật" : currency.format(order.cashback)}</dd>
                   </dl>
                 </li>
               );
@@ -130,7 +130,7 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
           {selectedMonth ? (
             <Link prefetch={false} href={pageHref(1)} className="action secondary-action">Xem tất cả các tháng</Link>
           ) : (
-            <p>Hãy tạo link sau khi đăng nhập và mua qua link đó. Đơn sẽ hiện ở đây khi được ghi nhận cho tài khoản của bạn.</p>
+            <p>Nếu bạn đã đặt hàng, đơn sẽ tự hiện khi TikTok Shop gửi dữ liệu về giao dịch qua link của bạn.</p>
           )}
           {!selectedMonth && !history.partial && <Link href="/" className="action secondary-action">Tạo link hoàn tiền</Link>}
         </div>

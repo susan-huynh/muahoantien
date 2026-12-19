@@ -1,4 +1,4 @@
-import { createTrackingTag, readTrackingTag } from "./tiktok-attribution";
+import { createTrackingTag, readRioTrackingTag } from "./tiktok-attribution";
 import { rioCommission } from "./riohub-commission";
 
 const base = "https://riohub.vn/api/v1/partner/tiktok/affiliate/";
@@ -86,7 +86,7 @@ export async function rioOrders(config: Config, start: number, end: number, sign
     }
     total = data.total;
     for (const row of data.orders) {
-      const customer = typeof row.sub_id === "string" && readTrackingTag(row.sub_id.replace("-", "."));
+      const customer = readRioTrackingTag(row);
       if (!customer) continue;
       const id = row.order_id;
       const sku = id + ":" + row.sku_id;

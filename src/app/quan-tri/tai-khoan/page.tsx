@@ -6,6 +6,7 @@ import { accountPageSize, listCustomerAccounts, listCustomerWithdrawalHistory } 
 import { customerCodeSearchTerm } from "@/lib/customer-code";
 import { getOrderHistory, getOrderImages, getOrderReport, orderKey, orderSource, ORDER_HISTORY_DAYS, orderStatusLabels } from "@/lib/order-history";
 import { OrderThumbnail } from "../../order-thumbnail";
+import { OrderRefresh } from "../../order-refresh";
 import { isCustomerTrackingId } from "@/lib/tiktok-attribution";
 import { readWalletReview } from "@/lib/wallet";
 import { PLATFORM_NAMES } from "@/types/affiliate";
@@ -120,6 +121,7 @@ export default async function CustomerAccounts({ searchParams }: {
             ) : <p role="alert">Chưa tải được số dư ví. Hãy thử tải lại trang.</p>}
           </section>
           <section className="converter admin-account-section report-list" id="purchases" aria-labelledby="customer-purchases">
+            <OrderRefresh />
             <div className="page-toolbar">
               <h2 id="customer-purchases">Lịch sử mua sắm</h2>
               <Link href={`/quan-tri?days=${ORDER_HISTORY_DAYS}&q=${id}`} prefetch={false} className="guide-link">
@@ -153,7 +155,7 @@ export default async function CustomerAccounts({ searchParams }: {
                             <td><code>{order.id}</code></td>
                             <td>{PLATFORM_NAMES[order.platform]}{orderSource(order) && <small>{orderSource(order)}</small>}</td>
                             <td><span className="order-status" data-status={order.status}>{orderStatusLabels[order.status]}</span></td>
-                            <td>{order.cashback === null ? "Chưa xác định" : money.format(order.cashback)}</td>
+                            <td>{order.cashback === null ? "Đang cập nhật" : money.format(order.cashback)}</td>
                           </tr>
                         ))}
                       </tbody>
