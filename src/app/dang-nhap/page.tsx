@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ordersPage?: string | string[]; ordersMonth?: string | string[]; rio?: string | string[] }>;
+  searchParams: Promise<{ error?: string; ordersPage?: string | string[]; ordersMonth?: string | string[] }>;
 }) {
   const [customer, params] = await Promise.all([getCustomer(), searchParams]);
   if (customer) {
@@ -35,7 +35,7 @@ export default async function AccountPage({
       <main className="account-main member-main wrap" id="main-content" tabIndex={-1}>
         <Link className="guide-link account-back" href="/">Về trang tạo link</Link>
         <h1>Tài khoản của bạn</h1>
-        <AccountSections manualReport={params.rio === "1"} panels={{
+        <AccountSections panels={{
           "vi-hoan-tien": (
             <Suspense fallback={<p id="vi-hoan-tien" className="wallet-loading" role="status" tabIndex={-1}>Đang tải số dư hoàn tiền…</p>}>
               <WalletPanel customerId={customer.cashbackId} />
@@ -48,10 +48,10 @@ export default async function AccountPage({
               <p>{ORDER_HISTORY_DAYS} ngày gần đây</p>
             </header>
             <Suspense fallback={<p className="order-state" role="status">Đang tải lịch sử đơn hàng…</p>}>
-              <OrderHistory customerId={customer.cashbackId} requestedPage={ordersPage} manualReport={params.rio === "1"}
+              <OrderHistory customerId={customer.cashbackId} requestedPage={ordersPage}
                 requestedMonth={typeof params.ordersMonth === "string" ? params.ordersMonth : undefined} />
             </Suspense>
-            <p className="order-footnote">Chỉ đơn đã duyệt và xác minh đúng tài khoản mới được cộng ví. Tiền hoàn bằng {cashbackPercent()}% hoa hồng thực tế.</p>
+            <p className="order-footnote">{!orderSyncDisabled() && "Trang tự cập nhật khi đang mở. "}Chỉ hiển thị đơn đã duyệt và xác minh đúng tài khoản. Tiền hoàn được tính bằng {cashbackPercent()}% hoa hồng thực tế.</p>
           </section>,
           "thong-tin-tai-khoan": <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
             <div className="profile-cover" aria-hidden="true" />

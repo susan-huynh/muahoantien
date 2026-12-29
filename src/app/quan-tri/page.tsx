@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCustomer, isWalletAdmin } from "@/lib/auth";
-import { awaitingApproval, getOrderImages, getOrderReport, orderKey, orderSource, orderStatusLabels as statuses } from "@/lib/order-history";
-import { orderReportMode, OrderReportMode } from "../order-report-mode";
+import { awaitingApproval, getOrderImages, getDashboardOrderReport, orderKey, orderSource, orderStatusLabels as statuses } from "@/lib/order-history";
+import { orderSyncDisabled } from "@/lib/order-sync-policy";
 import { OrderRefresh } from "../order-refresh";
 import { OrderThumbnail } from "../order-thumbnail";
 import { orderCustomers } from "@/lib/customer-accounts";
@@ -36,9 +36,8 @@ export default async function Dashboard({ searchParams }: {
   const search = query.toLowerCase();
   const status = typeof params.status === "string" && Object.hasOwn(statuses, params.status) ? params.status : "";
   const platform = typeof params.platform === "string" && Object.hasOwn(PLATFORM_NAMES, params.platform) ? params.platform : "";
-  const { manual, storedOnly, reading } = orderReportMode(params.rio === "1");
   const [report, directory] = await Promise.all([
-    getOrderReport(undefined, storedOnly).catch(() => null),
+    getDashboardOrderReport().catch(() => null),
     isCustomerTrackingId(search) ? customerDirectory(1, search).catch(() => null) : null,
   ]);
   const match = directory?.accounts?.find(account => account.id === search);
@@ -73,20 +72,18 @@ export default async function Dashboard({ searchParams }: {
   const page = Math.min(pages, Math.max(1, Math.floor(Number(params.page)) || 1));
   const visibleOrders = orders.slice((page - 1) * pageSize, page * pageSize);
   const images = await getOrderImages(visibleOrders);
-  const href = (n: number, live = reading) => "/quan-tri?" + new URLSearchParams({ ...(live ? { rio: "1" } : {}), days: String(days), q: query, platform, status, page: String(n) }) + "#orders";
+  const href = (n: number) => "/quan-tri?" + new URLSearchParams({ days: String(days), q: query, platform, status, page: String(n) }) + "#orders";
   const share = (n: number) => orders.length ? n * 100 / orders.length + "%" : "0%";
 
   return <>
-    {!manual && <OrderRefresh />}
+    {!orderSyncDisabled() && <OrderRefresh />}
     <SiteHeader signedIn />
     <main id="main-content" className="wrap member-main account-main dashboard">
       <div className="page-toolbar">
         <h1 className="page-title">Tổng quan đơn hàng</h1>
         <AdminMenu active="overview" />
       </div>
-      {manual && <OrderReportMode reading={reading} href={href(1, !reading).split("#")[0]} />}
       <form className="report-filter" action="/quan-tri">
-        {reading && <input type="hidden" name="rio" value="1" />}
         <CustomerSearch query={query} />
         <select name="days" aria-label="Thời gian" defaultValue={days}>
           {[7,30,90].map(n => <option value={n} key={n}>{n} ngày qua</option>)}
@@ -119,7 +116,7 @@ export default async function Dashboard({ searchParams }: {
       {!report ? <p role="status">Chưa tải được báo cáo đơn hàng. Vui lòng thử lại sau.</p> : <>
         <p className="report-time">
           {report.simulation && "Dữ liệu mô phỏng · "}
-          {!storedOnly && report.partial && "Báo cáo chưa đầy đủ · "}
+          {report.partial && "Báo cáo chưa đầy đủ · "}
           {report.stale && "Đang dùng báo cáo gần nhất · "}
           {report.updatedAt && "Cập nhật " + new Date(report.updatedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
           {!profiles && " · Chưa tải được tên và email khách hàng"}
@@ -173,7 +170,7 @@ export default async function Dashboard({ searchParams }: {
                 return <tr key={orderKey(order)}>
                   <td><OrderThumbnail image={images.get(orderKey(order))} name={order.productName} /></td>
                   <td>{order.date?.split("-").reverse().join("/") ?? "—"}</td><td>{order.id}</td>
-                  <td><Link className="guide-link" prefetch={false} href={"/quan-tri/tai-khoan?customer=" + order.customer + (reading ? "&rio=1" : "") + "#purchases"}>
+                  <td><Link className="guide-link" prefetch={false} href={"/quan-tri/tai-khoan?customer=" + order.customer + "#purchases"}>
                     {person?.name || person?.email || order.customer}</Link>
                     {person?.name && <small>{person.email}</small>}</td>
                   <td>{PLATFORM_NAMES[order.platform]}{source && <small>{source}</small>}</td>

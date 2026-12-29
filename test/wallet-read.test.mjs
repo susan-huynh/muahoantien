@@ -51,7 +51,7 @@ test("zero interval reads saved wallet and history without refresh or row locks"
     assert.equal(result.canWithdraw, !frozen);
     assert.match(sql[0], /READ ONLY$/);
     assert.equal(sql.at(-1), "COMMIT");
-    const orders = await history.getOrderHistory("customer", true);
+    const orders = await history.getOrderHistory("customer");
     assert.equal(orders.kind, "available");
     assert.equal(orders.orders.length, 0);
     assert.equal(calls(), 0);

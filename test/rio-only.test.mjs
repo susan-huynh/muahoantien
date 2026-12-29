@@ -46,8 +46,31 @@ function fixture() {
 
 const endpoint = "https://riohub.vn/api/v1/partner/tiktok/affiliate/orders";
 
-test("customer and admin see verified statuses without crediting pending or reversed orders", async () => {
-  const { history, orders, customer, tag, saved } = fixture();
+test("dashboard checks the session before requesting any provider data", async () => {
+  const text = readFileSync(new URL("../src/app/quan-tri/page.tsx", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(text, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  });
+  for (const customer of [null, { cashbackId: "ordinary" }]) {
+    let calls = 0;
+    const deps = {
+      "@/lib/auth": { getCustomer: async () => customer, isWalletAdmin: id => id === "admin" },
+      "next/navigation": {
+        redirect(path) { throw Error("redirect " + path); },
+        notFound() { throw Error("not found"); },
+      },
+      "@/lib/order-history": { getDashboardOrderReport: async () => { calls++; } },
+    };
+    const exports = {};
+    runInNewContext(outputText, { exports, require: id => deps[id] ?? {} });
+    await assert.rejects(exports.default({ searchParams: Promise.resolve({ rio: "1" }) }),
+      customer ? /not found/ : /redirect \/dang-nhap/);
+    assert.equal(calls, 0);
+  }
+});
+
+test("only the dashboard loads RioHub statuses, even after a customer requests the former live mode", async () => {
+  const { history, orders, customer, tag, saved, requests } = fixture();
   const row = { sub_id: tag, sku_id: "7", create_time: 1798000000, currency: "VND",
     status: 2, settlement_status: "SETTLED", payment_status: "SETTLED", actual_commission: "1000" };
   orders.push(
@@ -59,20 +82,22 @@ test("customer and admin see verified statuses without crediting pending or reve
     { ...row, order_id: "6", creator_username: "someone_else" },
   );
   saved.push({ id: "3", customer, amount: "800", disputed: false });
-  const stored = await history.getOrderHistory(customer, true);
+  const stored = await history.getOrderHistory(customer);
   assert.equal(stored.orders.length, 1);
   assert.equal(stored.orders[0].merchant, "archive");
-  const report = await history.getOrderHistory(customer);
-  const admin = await history.getOrderReport();
-  for (const visible of [report.orders, admin.ordersByCustomer.get(customer)]) {
-    assert.equal(visible.length, 5);
-    assert.deepEqual(Object.fromEntries(visible.map(o => [o.id, history.orderStatusLabels[o.status]])), {
-      1: "Đã duyệt", 2: "Chờ duyệt", 3: "Hoàn trả", 4: "Chờ duyệt", 5: "Đã hủy",
-    });
-    assert.ok(visible.filter(o => ["3", "5"].includes(o.id)).every(o => o.cashback === 0));
-  }
+  assert.equal((await history.getOrderHistory(customer, false)).orders.length, 1);
+  await history.getSavedOrderReport();
+  assert.deepEqual(requests, []);
+  const admin = await history.getDashboardOrderReport();
+  const visible = admin.ordersByCustomer.get(customer);
+  assert.equal(visible.length, 5);
+  assert.deepEqual(Object.fromEntries(visible.map(o => [o.id, history.orderStatusLabels[o.status]])), {
+    1: "Đã duyệt", 2: "Chờ duyệt", 3: "Hoàn trả", 4: "Chờ duyệt", 5: "Đã hủy",
+  });
+  assert.ok(visible.filter(o => ["3", "5"].includes(o.id)).every(o => o.cashback === 0));
   assert.equal((await history.getOrderHistory("mht_" + "b".repeat(32))).orders.length, 0);
-  assert.equal((await history.getOrderHistory(customer, true)).orders.length, 1);
+  assert.equal((await history.getOrderHistory(customer)).orders.length, 1);
+  assert.deepEqual(requests, [endpoint]);
   const snapshot = await history.getWalletOrderSnapshot(true);
   assert.deepEqual(Array.from(snapshot.credits, c => [c.order_id, c.amount]), [["1", 800], ["3", 0], ["5", 0]]);
 });
@@ -84,7 +109,7 @@ test("one unverified SKU blocks the whole order in either row order", async () =
   orders.push(row, { ...row, sku_id: "2", status: 1, sub_id: "" });
   for (let i = 0; i < 2; i++) {
     assert.equal((await history.getWalletOrderSnapshot(true)).credits.length, 0);
-    assert.equal((await history.getOrderHistory(customer)).orders.length, 0);
+    assert.equal((await history.getDashboardOrderReport()).ordersByCustomer.has(customer), false);
     orders.reverse();
   }
 });

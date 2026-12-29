@@ -318,7 +318,16 @@ async function savedCredits(customerId: string | undefined, liveIds: string[]) {
   return result?.rows ?? [];
 }
 
-export async function getOrderReport(customerId?: string, storedOnly = false) {
+// Only the authenticated admin dashboard requests provider statuses.
+export function getDashboardOrderReport() {
+  return buildOrderReport(undefined, false);
+}
+
+export function getSavedOrderReport(customerId?: string) {
+  return buildOrderReport(customerId, true);
+}
+
+async function buildOrderReport(customerId: string | undefined, storedOnly: boolean) {
   const source = orderReportSource();
   if (source === "demo") {
     const latest = await reportCaches.demo.refresh(readDemoReport);
@@ -362,9 +371,9 @@ export async function getOrderReport(customerId?: string, storedOnly = false) {
   return { ordersByCustomer, partial: !report || report.partial || !credits, stale: report?.stale ?? false, updatedAt: report?.checkedAt ?? null, simulation: false };
 }
 
-export async function getOrderHistory(customerId: string, storedOnly = false): Promise<History> {
+export async function getOrderHistory(customerId: string): Promise<History> {
   if (!isCustomerTrackingId(customerId)) return { kind: "unavailable" };
-  const report = await getOrderReport(customerId, storedOnly);
+  const report = await getSavedOrderReport(customerId);
   if (!report) return { kind: "unavailable" };
   const { ordersByCustomer, ...metadata } = report;
   return { kind: "available", orders: ordersByCustomer.get(customerId) ?? [], ...metadata };
