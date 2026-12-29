@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { setTimeout as wait } from "node:timers/promises";
 import { database, mongoBackendSelected } from "./wallet-mongo";
 import { walletPool } from "./wallet-db";
 import { MongoClient, type Collection } from "mongodb";
@@ -51,33 +49,21 @@ type History =
 type Report = { ordersByCustomer: Map<string, MarketplaceOrder[]>; disputed: Set<string>; partial: boolean; checkedAt: number };
 type ProviderFields = Record<string, unknown>;
 
-const REPORT_URL = "https://api.accesstrade.vn/v1/order-list";
-const REPORT_BATCH_DAYS = 30;
-const PAGE_SIZE = 300;
-const MAX_REQUESTS = 8;
-const REQUEST_GAP_MS = 1100;
 const DAY_MS = 86_400_000;
 const CACHE_TTL_MS = 65_000;
 const TRACKING_KEYS = new Set(["sub1", "sub_1", "sub_id1", "subid1", "sub_id_1"]);
-const TRACKING_HOSTS = new Set([
-  "go.isclix.com",
-  "tracking.accesstrade.me",
-  "tracking.accesstrade.vn",
-]);
-
 // Startup instrumentation and request handlers share the report and any in-flight request.
 const runtime = globalThis as typeof globalThis & {
-  mhtOrderReports?: Record<"rio" | "legacy" | "demo", ReturnType<typeof createOrderReportCache<Report>>>;
+  mhtOrderReports?: Record<"rio" | "demo", ReturnType<typeof createOrderReportCache<Report>>>;
 };
 const reportCaches = runtime.mhtOrderReports ??= {
   rio: createOrderReportCache<Report>(CACHE_TTL_MS),
-  legacy: createOrderReportCache<Report>(CACHE_TTL_MS),
   demo: createOrderReportCache<Report>(CACHE_TTL_MS),
 };
 let localOrderRows: Collection<ProviderFields> | undefined;
 const IMAGE_HOSTS = [
   "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "ttcdn.com", "ttcdn-us.com",
-  "byteimg.com", "ibyteimg.com", "ibytedtos.com", "accesstrade.vn", "accesstrade.me",
+  "byteimg.com", "ibyteimg.com", "ibytedtos.com",
   "shopeemobile.com", "susercontent.com", "lazcdn.com",
 ];
 
@@ -135,7 +121,7 @@ export function orderKey({ platform, id }: Pick<MarketplaceOrder, "platform" | "
 
 export function orderSource(order: MarketplaceOrder) {
   if (order.merchant === "riohub") return "";
-  return order.merchant === "archive" ? "Dữ liệu ví" : "AccessTrade";
+  return order.merchant === "archive" ? "Dữ liệu ví" : "Mô phỏng";
 }
 
 const imageBatches = new Map<string, { expires: number; result: Promise<Map<string, string>> }>();
@@ -150,82 +136,36 @@ function imageBatch(key: string, load: () => Promise<Map<string, string>>) {
   return result;
 }
 
-async function legacyImages(apiKey: string, orders: MarketplaceOrder[]) {
-  const images = new Map<string, string>();
-  const url = new URL("https://api.accesstrade.vn/v1/transactions");
-  const until = Date.now();
-  const since = Math.min(...orders.map(order => order.date ? Date.parse(order.date) - DAY_MS : until - ORDER_HISTORY_DAYS * DAY_MS));
-  url.search = new URLSearchParams({
-    since: new Date(since).toISOString(), until: new Date(until).toISOString(),
-    transaction_id: orders.map(order => order.id).join(","), page: "1", limit: "100",
-  }).toString();
-  const response = await fetch(url, {
-    headers: { Authorization: "Token " + apiKey, Accept: "application/json" },
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3500),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    return images;
-  }
-  const data = fields(await response.json());
-  if (!Array.isArray(data.data) || data.success === false || data.status === false) return images;
-  for (const value of data.data) {
-    const row = fields(value);
-    const id = text(row.transaction_id) || String(count(row.transaction_id) ?? "");
-    const order = orders.find(item => item.id === id && item.merchant === text(row.merchant));
-    const image = imageUrl(row.product_image);
-    if (order && image && !images.has(orderKey(order))) images.set(orderKey(order), image);
-  }
-  return images;
-}
-
-// Call with one visible page. Each provider sees only IDs from its own report.
 export async function getOrderImages(orders: MarketplaceOrder[]) {
   const images = new Map<string, string>();
   for (const order of orders) if (order.image) images.set(orderKey(order), order.image);
   if (orderReportSource() !== "live") return images;
   const config = rioConfig();
-  const key = process.env.AFFILIATE_API_KEY?.trim();
-  const missing = orders.filter(order => !order.image && order.merchant !== "archive");
-  const current = missing.filter(order => order.merchant === "riohub");
-  const legacy = missing.filter(order => order.merchant !== "riohub");
+  const current = orders.filter(order => !order.image && order.merchant === "riohub");
   const ids = [...new Set(current.flatMap(order => order.productId ? [order.productId] : []))].sort();
-  const [catalog, previous] = await Promise.all([
-    config && ids.length ? imageBatch("products:" + ids.join(","), async () => {
-      const byId = new Map<string, string>();
-      for (const value of await rioProducts(config, ids)) {
-        const product = fields(value);
-        const id = text(product.id) || text(product.product_id);
-        const image = imageUrl(product.main_image_url) ?? imageUrl(product.cover_url) ?? imageUrl(product.image_url);
-        if (image && ids.includes(id)) byId.set(id, image);
-      }
-      return byId;
-    }) : null,
-    key && legacy.length ? imageBatch("legacy:" + legacy.map(orderKey).sort().join(","), () => legacyImages(key, legacy)) : null,
-  ]);
+  if (!config || !ids.length) return images;
+  const catalog = await imageBatch("products:" + ids.join(","), async () => {
+    const byId = new Map<string, string>();
+    for (const value of await rioProducts(config, ids)) {
+      const product = fields(value);
+      const id = text(product.id) || text(product.product_id);
+      const image = imageUrl(product.main_image_url) ?? imageUrl(product.cover_url) ?? imageUrl(product.image_url);
+      if (image && ids.includes(id)) byId.set(id, image);
+    }
+    return byId;
+  });
   for (const order of current) {
     const image = order.productId && catalog?.get(order.productId);
     if (image) images.set(orderKey(order), image);
   }
-  for (const [id, image] of previous ?? []) images.set(id, image);
   return images;
 }
 
-// A verified order from another environment can be recognized without sharing its session secret.
-const verifiedOrders = new Set(process.env.ACCESSTRADE_VERIFIED_ORDERS?.split(",").map(value => value.trim()));
-
-function accessTagOwner(tag: unknown, orderId: string) {
-  const owner = readTrackingTag(tag);
-  if (owner) return owner;
-  if (typeof tag !== "string" || !/^mht_[a-f0-9]{32}\.[a-f0-9]{32}$/.test(tag)) return;
-  const digest = createHash("sha256").update(orderId + ":" + tag).digest("hex");
-  if (verifiedOrders.has(digest)) return tag.split(".")[0];
-}
-
-function readCustomerId(row: ProviderFields, orderId: string): string | null | undefined {
+// Only the local MongoDB demo uses this fixture format.
+function demoCustomerId(row: ProviderFields) {
   const values = new Set<string>();
   for (const source of [row, fields(row.tracking), fields(row._at), fields(row._utm)]) {
-    const tagOwner = accessTagOwner(source.utm_content, orderId);
+    const tagOwner = readTrackingTag(source.utm_content);
     if (tagOwner) values.add(tagOwner);
     for (const [key, value] of Object.entries(source)) {
       const candidate = text(value);
@@ -233,21 +173,6 @@ function readCustomerId(row: ProviderFields, orderId: string): string | null | u
     }
   }
 
-  // Only accept direct parameters on a provider tracking host. The nested
-  // destination URL can contain input controlled by a customer.
-  const link = URL.parse(text(row.at_product_link));
-  if (link?.protocol === "https:" && TRACKING_HOSTS.has(link.hostname) && !link.username && !link.password && !link.port) {
-    for (const tag of link.searchParams.getAll("utm_content")) {
-      const owner = accessTagOwner(tag, orderId);
-      if (owner) values.add(owner);
-    }
-    for (const [key, value] of link.searchParams) {
-      if (TRACKING_KEYS.has(key.toLowerCase()) && value) values.add(value);
-    }
-  }
-
-  // A conflict between real accounts must also invalidate prior rows for this order.
-  if (values.size > 1 && [...values].filter(isCustomerTrackingId).length > 1) return null;
   if (values.size !== 1) return;
   const [candidate] = values;
   return isCustomerTrackingId(candidate) ? candidate : undefined;
@@ -282,14 +207,13 @@ function reportDate(value: unknown): string | null {
   return null;
 }
 
-function parseOrder(value: unknown, disputed?: Set<string>): { customerId: string; order: MarketplaceOrder; updated: string } | undefined {
+function parseDemoOrder(value: unknown): { customerId: string; order: MarketplaceOrder } | undefined {
   const row = fields(value);
   const platform = orderPlatform(row.merchant);
   if (!platform) return;
   const id = text(row.order_id) || String(count(row.order_id) ?? "");
   if (!/^[a-z0-9_-]{1,64}$/i.test(id)) return;
-  const customerId = readCustomerId(row, id);
-  if (customerId === null) disputed?.add(orderKey({ platform, id }));
+  const customerId = demoCustomerId(row);
   if (!customerId) return;
   const status = reconciliationStatus(row);
 
@@ -305,83 +229,7 @@ function parseOrder(value: unknown, disputed?: Set<string>): { customerId: strin
       image: imageUrl(row.product_image),
       productName: text(row.product_name),
     },
-    updated: text(row.update_time),
   };
-}
-
-async function readAccessTrade(apiKey: string): Promise<Report> {
-  const until = Math.floor(Date.now() / 1000) * 1000;
-  const signal = AbortSignal.timeout(18_000);
-  const seen = new Map<string, NonNullable<ReturnType<typeof parseOrder>>>();
-  const disputed = new Set<string>();
-  let requests = 0;
-  let completedPages = 0;
-  let completedDays = 0;
-
-  windows:
-  for (let days = 0; days < ORDER_HISTORY_DAYS; days += REPORT_BATCH_DAYS) {
-    const end = until - days * DAY_MS;
-    const start = end - REPORT_BATCH_DAYS * DAY_MS;
-    let windowComplete = false;
-    let received = 0;
-
-    for (let page = 1; requests < MAX_REQUESTS; page++) {
-      if (requests > 0) await wait(REQUEST_GAP_MS, undefined, { signal });
-      const url = new URL(REPORT_URL);
-      url.search = new URLSearchParams({
-        since: new Date(start).toISOString(),
-        until: new Date(end).toISOString(),
-        page: String(page),
-        limit: String(PAGE_SIZE),
-      }).toString();
-      requests++;
-      const response = await fetch(url, {
-        headers: { Authorization: "Token " + apiKey, Accept: "application/json" },
-        cache: "no-store",
-        redirect: "error",
-        signal,
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        if (response.status === 429 && completedPages > 0) break windows;
-        throw new Error("AccessTrade order report unavailable");
-      }
-      const payload = fields(await response.json());
-      if (payload.success === false || payload.status === false || !Array.isArray(payload.data)) {
-        throw new Error("Invalid AccessTrade order report");
-      }
-      const rows: unknown[] = payload.data;
-      completedPages++;
-      received += rows.length;
-      for (const value of rows) {
-        const result = parseOrder(value, disputed);
-        if (!result) continue;
-        const key = orderKey(result.order);
-        const previous = seen.get(key);
-        if (previous && previous.customerId !== result.customerId) disputed.add(key);
-        if (!previous || result.updated > previous.updated) seen.set(key, result);
-      }
-
-      const total = count(payload.total);
-      if (total === undefined ? rows.length < PAGE_SIZE : received >= total) {
-        windowComplete = true;
-        break;
-      }
-      if (!rows.length) break;
-    }
-
-    if (!windowComplete) break;
-    completedDays += REPORT_BATCH_DAYS;
-  }
-
-  const ordersByCustomer = new Map<string, MarketplaceOrder[]>();
-  for (const { customerId, order } of seen.values()) {
-    if (disputed.has(orderKey(order))) continue;
-    const orders = ordersByCustomer.get(customerId) ?? [];
-    orders.push(order);
-    ordersByCustomer.set(customerId, orders);
-  }
-  return { ordersByCustomer, disputed, partial: completedDays < ORDER_HISTORY_DAYS, checkedAt: until };
 }
 
 async function readRioHub(): Promise<Report> {
@@ -412,7 +260,7 @@ async function readRioHub(): Promise<Report> {
 
 export function orderReportSource() {
   const mock = process.env.MOCK_MODE?.trim().toLowerCase();
-  if (mock === "false" && (rioConfig() || process.env.AFFILIATE_API_KEY?.trim())) return "live";
+  if (mock === "false" && rioConfig()) return "live";
   if (mock === "true" && process.env.NODE_ENV === "development" && process.env.WALLET_DB_BACKEND?.trim() === "mongodb"
     && process.env.MONGODB_URI?.trim() && process.env.MONGODB_DATABASE?.trim()) return "demo";
   return null;
@@ -420,46 +268,10 @@ export function orderReportSource() {
 
 async function getLiveReport(force = false, forDisplay = false) {
   if (orderReportSource() !== "live") return null;
-  const accessKey = process.env.AFFILIATE_API_KEY?.trim();
-  const sources = [];
-  if (rioConfig()) sources.push({ cache: reportCaches.rio, load: readRioHub });
-  if (accessKey) sources.push({ cache: reportCaches.legacy, load: () => readAccessTrade(accessKey) });
-  const results = await Promise.all(sources.map(async ({ cache, load }) => {
-    const latest = await cache.refresh(load, force);
-    return forDisplay ? cache.display(latest) : { report: latest, stale: false };
-  }));
-  const reports = results.flatMap(({ report }) => report ? [report] : []);
-  if (!reports.length) return null;
-
-  // RioHub takes precedence for duplicate marketplace IDs. Conflicting owners are excluded.
-  const disputed = new Set(reports.flatMap(report => [...report.disputed]));
-  const owners = new Map<string, string>();
-  const ordersByCustomer = new Map<string, MarketplaceOrder[]>();
-  for (const report of reports) {
-    for (const [customer, orders] of report.ordersByCustomer) {
-      const merged = ordersByCustomer.get(customer) ?? [];
-      for (const order of orders) {
-        const key = orderKey(order);
-        const previous = owners.get(key);
-        if (previous && previous !== customer) disputed.add(key);
-        if (previous || disputed.has(key)) continue;
-        owners.set(key, customer);
-        merged.push(order);
-      }
-      ordersByCustomer.set(customer, merged);
-    }
-  }
-  if (disputed.size) {
-    for (const [customer, orders] of ordersByCustomer) {
-      ordersByCustomer.set(customer, orders.filter(order => !disputed.has(orderKey(order))));
-    }
-  }
-  return {
-    ordersByCustomer, disputed,
-    checkedAt: Math.min(...reports.map(report => report.checkedAt)),
-    stale: results.some(result => result.stale),
-    partial: reports.length < sources.length || reports.some(report => report.partial),
-  };
+  const latest = await reportCaches.rio.refresh(readRioHub, force);
+  if (!forDisplay) return latest ? { ...latest, stale: false } : null;
+  const { report, stale } = reportCaches.rio.display(latest);
+  return report ? { ...report, stale } : null;
 }
 
 async function readDemoReport(): Promise<Report> {
@@ -474,7 +286,7 @@ async function readDemoReport(): Promise<Report> {
     .sort({ sales_time: -1, order_id: -1 }).toArray();
   const ordersByCustomer = new Map<string, MarketplaceOrder[]>();
   for (const row of rows) {
-    const result = parseOrder(row);
+    const result = parseDemoOrder(row);
     if (!result) continue;
     const orders = ordersByCustomer.get(result.customerId) ?? [];
     orders.push(result.order);

@@ -29,12 +29,12 @@ Một luồng chuyển đổi dùng chung cho Shopee, Lazada và TikTok Shop. Ng
 ## Capabilities and Constraints
 
 - Nhận link đầy đủ, link rút gọn hoặc văn bản có chứa link. Chỉ hỗ trợ URL HTTP(S) thuộc các miền được cho phép của Shopee, Lazada và TikTok.
-- Dùng AccessTrade làm nhà cung cấp mặc định theo đặc tả MVP. Khóa API và mã affiliate được cấu hình qua biến môi trường phía máy chủ.
+- Chỉ dùng RioHub cho đơn TikTok Shop và đối soát hoa hồng. Link Shopee được tạo trực tiếp, chưa tự động ghi nhận hoa hồng.
 - Giao diện hỗ trợ điện thoại. Luồng chuyển đổi có phản hồi khi đang xử lý, thông báo lỗi rõ ràng và xác nhận khi sao chép thành công.
 - Giai đoạn 1 tạo link phục vụ ghi nhận affiliate. Phần tài khoản bổ sung đăng nhập Google và tự gắn SubID ổn định từ tài khoản đã xác minh vào link tạo sau khi đăng nhập.
 - Người mua vẫn có thể tạo link khách. Link khách và link thử nghiệm không được giao diện đánh dấu là đã gắn tài khoản.
-- Mục Tài khoản hiển thị lịch sử đối soát đơn Shopee, Lazada và TikTok Shop trong 90 ngày gần nhất. Đơn phải có mã theo dõi khớp với phiên đăng nhập.
-- Ví ghi nhận 80% hoa hồng đủ điều kiện từ Shopee, Lazada và TikTok Shop sau khi AccessTrade xác nhận đơn. Khách gửi yêu cầu rút tiền về ngân hàng từ số dư khả dụng. Người vận hành xử lý chuyển khoản thủ công.
+- Mục Tài khoản hiển thị đơn TikTok Shop và lịch sử đã lưu trong 90 ngày gần nhất. Đơn phải có mã theo dõi khớp với phiên đăng nhập.
+- Ví ghi nhận 80% hoa hồng đủ điều kiện từ TikTok Shop sau khi RioHub xác nhận đơn và hệ thống xác minh tracking. Khách gửi yêu cầu rút tiền về ngân hàng từ số dư khả dụng. Người vận hành xử lý chuyển khoản thủ công.
 
 ## Product Principles
 
