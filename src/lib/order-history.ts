@@ -12,11 +12,11 @@ export const ORDER_HISTORY_DAYS = 90;
 
 export const orderStatusLabels = {
   awaitingPayment: "Đã đặt · Chờ thanh toán",
-  pending: "Đã đặt · Chờ duyệt",
+  pending: "Chờ duyệt",
   confirmed: "Đã duyệt",
   partial: "Đối soát một phần",
   cancelled: "Đã hủy",
-  refunded: "TikTok đã hoàn tiền",
+  refunded: "Hoàn trả",
   rejected: "Không được duyệt",
   unknown: "Chưa rõ trạng thái",
 };
@@ -323,13 +323,7 @@ export async function getOrderReport(customerId?: string, storedOnly = false) {
   if (source === "demo") {
     const latest = await reportCaches.demo.refresh(readDemoReport);
     const { report, updatedAt, stale } = reportCaches.demo.display(latest);
-    if (!report) return null;
-    const ordersByCustomer = new Map<string, MarketplaceOrder[]>();
-    for (const [owner, orders] of report.ordersByCustomer) {
-      const approved = orders.filter(order => order.status === "confirmed");
-      if (approved.length) ordersByCustomer.set(owner, approved);
-    }
-    return { ordersByCustomer, partial: report.partial, stale, updatedAt, simulation: true };
+    return report ? { ordersByCustomer: report.ordersByCustomer, partial: report.partial, stale, updatedAt, simulation: true } : null;
   }
   const report = storedOnly ? null : await getLiveReport(false, true);
   const liveOrders = customerId ? report?.ordersByCustomer.get(customerId) : undefined;
@@ -344,8 +338,7 @@ export async function getOrderReport(customerId?: string, storedOnly = false) {
     for (const order of orders) known.add(orderKey(order));
     if (customerId && customerId !== owner) continue;
     const visible = orders.filter(order => {
-      // Keep reversals in the wallet snapshot and suppress stale archive entries.
-      if (order.status !== "confirmed") return false;
+      // History shows verified status changes. Only the wallet snapshot decides credit.
       const saved = archived.get(walletOrderKey(orderKey(order)));
       return !saved || (!saved.disputed && saved.customer === owner);
     });

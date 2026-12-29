@@ -46,7 +46,7 @@ function fixture() {
 
 const endpoint = "https://riohub.vn/api/v1/partner/tiktok/affiliate/orders";
 
-test("history shows approved orders only and wallet still receives explicit reversals", async () => {
+test("customer and admin see verified statuses without crediting pending or reversed orders", async () => {
   const { history, orders, customer, tag, saved } = fixture();
   const row = { sub_id: tag, sku_id: "7", create_time: 1798000000, currency: "VND",
     status: 2, settlement_status: "SETTLED", payment_status: "SETTLED", actual_commission: "1000" };
@@ -59,8 +59,20 @@ test("history shows approved orders only and wallet still receives explicit reve
     { ...row, order_id: "6", creator_username: "someone_else" },
   );
   saved.push({ id: "3", customer, amount: "800", disputed: false });
+  const stored = await history.getOrderHistory(customer, true);
+  assert.equal(stored.orders.length, 1);
+  assert.equal(stored.orders[0].merchant, "archive");
   const report = await history.getOrderHistory(customer);
-  assert.deepEqual(Array.from(report.orders, o => o.id), ["1"]);
+  const admin = await history.getOrderReport();
+  for (const visible of [report.orders, admin.ordersByCustomer.get(customer)]) {
+    assert.equal(visible.length, 5);
+    assert.deepEqual(Object.fromEntries(visible.map(o => [o.id, history.orderStatusLabels[o.status]])), {
+      1: "Đã duyệt", 2: "Chờ duyệt", 3: "Hoàn trả", 4: "Chờ duyệt", 5: "Đã hủy",
+    });
+    assert.ok(visible.filter(o => ["3", "5"].includes(o.id)).every(o => o.cashback === 0));
+  }
+  assert.equal((await history.getOrderHistory("mht_" + "b".repeat(32))).orders.length, 0);
+  assert.equal((await history.getOrderHistory(customer, true)).orders.length, 1);
   const snapshot = await history.getWalletOrderSnapshot(true);
   assert.deepEqual(Array.from(snapshot.credits, c => [c.order_id, c.amount]), [["1", 800], ["3", 0], ["5", 0]]);
 });

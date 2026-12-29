@@ -23,7 +23,7 @@ function readInitialFragment() {
   return "";
 }
 
-export function AccountSections({ panels }: { panels: Record<SectionId, ReactNode> }) {
+export function AccountSections({ panels, manualReport }: { panels: Record<SectionId, ReactNode>; manualReport: boolean }) {
   const fragment = useSyncExternalStore(subscribe, readFragment, readInitialFragment);
   const active = sections.find(section => section.id === fragment) ?? sections[0];
 
@@ -31,7 +31,8 @@ export function AccountSections({ panels }: { panels: Record<SectionId, ReactNod
     <>
       <nav className="segmented-nav account-section-nav" aria-label="Nội dung tài khoản">
         {sections.map(({ id, label }) => (
-          <a key={id} href={`#${id}`} aria-current={id === active.id ? "location" : undefined}>{label}</a>
+          <a key={id} href={manualReport && id !== "lich-su-don" ? `/dang-nhap#${id}` : `#${id}`}
+            aria-current={id === active.id ? "location" : undefined}>{label}</a>
         ))}
       </nav>
       {panels[active.id]}
