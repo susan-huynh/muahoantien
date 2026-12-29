@@ -15,7 +15,10 @@ function fixture() {
   const saved = [];
   const deps = {
     mongodb: {},
-    "./wallet-db": { walletPool: () => ({ query: async () => ({ rows: saved }) }) },
+    "./wallet-db": { walletPool: () => ({ query: async sql => {
+      assert.match(sql, /^SELECT .* FROM wallet_credits /);
+      return { rows: saved };
+    } }) },
     "./wallet-mongo": { mongoBackendSelected: () => false },
   };
   function load(id) {
@@ -46,14 +49,19 @@ function fixture() {
 
 const endpoint = "https://riohub.vn/api/v1/partner/tiktok/affiliate/orders";
 
-function adminPage(path, deps) {
-  const text = readFileSync(new URL("../src/app/quan-tri/" + path, import.meta.url), "utf8");
+function appModule(path, deps) {
+  const text = readFileSync(new URL("../src/app/" + path, import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(text, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   });
   const exports = {};
   runInNewContext(outputText, { exports, URLSearchParams, require: id => deps[id] ?? {} });
-  return params => exports.default({ searchParams: Promise.resolve(params) });
+  return exports;
+}
+
+function adminPage(path, deps) {
+  const page = appModule("quan-tri/" + path, deps).default;
+  return params => page({ searchParams: Promise.resolve(params) });
 }
 
 test("both admin pages check the session before requesting any provider data", async () => {
@@ -75,7 +83,37 @@ test("both admin pages check the session before requesting any provider data", a
   }
 });
 
-test("admin reports load verified statuses while personal history stays stored-only", async () => {
+test("the orders tab uses only the session owner and never mounts the wallet or sync", async () => {
+  const { customer, history } = fixture();
+  let signedIn = false;
+  const renders = [];
+  const jsx = (type, props) => {
+    if (typeof type === "function") renders.push([type.name, props.customerId]);
+    return props.children;
+  };
+  const page = appModule("dang-nhap/page.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "@/lib/auth": { getCustomer: async () => signedIn ? { cashbackId: customer } : null, isWalletAdmin: () => false },
+    "@/lib/order-sync-policy": { orderSyncDisabled: () => true },
+    "@/lib/order-history": history,
+    "@/lib/customer-codes": { displayCustomerCode: async () => "test" },
+    "./order-history": { OrderHistory() {} },
+    "./wallet-panel": { WalletPanel() {} },
+    "../order-refresh": { OrderRefresh() {} },
+  }).default;
+  const params = { section: "orders", customer: "mht_" + "b".repeat(32), customerId: "other" };
+  await page({ searchParams: Promise.resolve(params) });
+  assert.deepEqual(renders, []);
+  signedIn = true;
+  await page({ searchParams: Promise.resolve({ rio: "1" }) });
+  assert.deepEqual(renders.splice(0), [["WalletPanel", customer]]);
+  for (const query of [params, { ordersMonth: "2026-12" }, { ordersPage: "2" }]) {
+    await page({ searchParams: Promise.resolve(query) });
+    assert.deepEqual(renders.splice(0), [["OrderHistory", customer]]);
+  }
+});
+
+test("personal status matches admin while only confirmed actual commission yields a positive credit", async () => {
   const { history, orders, customer, tag, saved, requests } = fixture();
   const row = { sub_id: tag, sku_id: "7", create_time: 1798000000, currency: "VND",
     status: 2, settlement_status: "SETTLED", payment_status: "SETTLED", actual_commission: "1000" };
@@ -88,20 +126,20 @@ test("admin reports load verified statuses while personal history stays stored-o
     { ...row, order_id: "6", creator_username: "someone_else" },
   );
   saved.push({ id: "3", customer, amount: "800", disputed: false });
-  const stored = await history.getOrderHistory(customer);
-  assert.equal(stored.orders.length, 1);
-  assert.equal(stored.orders[0].merchant, "archive");
-  assert.equal((await history.getOrderHistory(customer, false)).orders.length, 1);
+  assert.equal((await history.getOrderHistory("")).kind, "unavailable");
   assert.deepEqual(requests, []);
+  const personal = await history.getOrderHistory(customer);
+  assert.equal(personal.kind, "available");
+  assert.equal(Object.hasOwn(personal, "ordersByCustomer"), false);
   const admin = await history.getAdminOrderReport();
   const visible = admin.ordersByCustomer.get(customer);
+  assert.deepEqual(personal.orders, visible);
   assert.equal(visible.length, 5);
   assert.deepEqual(Object.fromEntries(visible.map(o => [o.id, history.orderStatusLabels[o.status]])), {
     1: "Đã duyệt", 2: "Chờ duyệt", 3: "Hoàn trả", 4: "Chờ duyệt", 5: "Đã hủy",
   });
   assert.ok(visible.filter(o => ["3", "5"].includes(o.id)).every(o => o.cashback === 0));
   assert.equal((await history.getOrderHistory("mht_" + "b".repeat(32))).orders.length, 0);
-  assert.equal((await history.getOrderHistory(customer)).orders.length, 1);
   assert.deepEqual(requests, [endpoint]);
   const snapshot = await history.getWalletOrderSnapshot(true);
   assert.deepEqual(Array.from(snapshot.credits, c => [c.order_id, c.amount]), [["1", 800], ["3", 0], ["5", 0]]);
@@ -149,8 +187,45 @@ test("account counts and profiles match the dashboard without wallet credits or 
   const second = await accounts({ customer: other });
   assert.match(second, /10003TikTok ShopChờ duyệt/);
   assert.doesNotMatch(second, /10001|10002|10004/);
-  assert.equal((await history.getOrderHistory(customer)).orders.length, 0);
+  const { OrderHistory } = appModule("dang-nhap/order-history.tsx", {
+    "react/jsx-runtime": { jsx: text, jsxs: text },
+    "@/lib/order-history": history,
+    "@/types/affiliate": { PLATFORM_NAMES: { tiktok: "TikTok Shop" } },
+  });
+  const firstHistory = await OrderHistory({ customerId: customer, requestedPage: 1 });
+  assert.match(firstHistory, /10001.*Hoàn trả/);
+  assert.match(firstHistory, /10002.*Hoàn trả/);
+  assert.doesNotMatch(firstHistory, /10003|10004|RioHub/);
+  const secondHistory = await OrderHistory({ customerId: other, requestedPage: 1 });
+  assert.match(secondHistory, /10003.*Chờ duyệt.*Hoàn dự kiến/);
+  assert.doesNotMatch(secondHistory, /10001|10002|10004|RioHub/);
   assert.deepEqual(requests, [endpoint]);
+});
+
+test("provider outage never fabricates a status or returns another customer's saved credits", async () => {
+  const { history, customer, saved, env } = fixture();
+  delete env.RIOHUB_API_KEY;
+  assert.equal((await history.getOrderHistory(customer)).kind, "unavailable");
+  saved.push({ id: "42", customer, amount: "150" },
+    { id: "43", customer: "mht_" + "b".repeat(32), amount: "200" },
+    { id: "44", customer, amount: "300", disputed: true });
+  const result = await history.getOrderHistory(customer);
+  assert.equal(result.partial, true);
+  assert.deepEqual(Array.from(result.orders, o => o.id), ["42"]);
+  assert.equal(await history.getWalletOrderSnapshot(), null);
+});
+
+test("conflicting signed owners cannot see the same order or receive credit for it", async () => {
+  const { history, orders, customer, tag, tracking, saved } = fixture();
+  const other = "mht_" + "b".repeat(32);
+  const row = { order_id: "42", create_time: 1798000000, currency: "VND", status: 2, actual_commission: "1000" };
+  orders.push({ ...row, sku_id: "1", sub_id: tag },
+    { ...row, sku_id: "2", sub_id: tracking.createTrackingTag(other).replace(".", "-") });
+  saved.push({ id: "42", customer, amount: "800" });
+  for (const id of [customer, other]) assert.equal((await history.getOrderHistory(id)).orders.length, 0);
+  const snapshot = await history.getWalletOrderSnapshot();
+  assert.equal(snapshot.credits.length, 0);
+  assert.deepEqual(Array.from(snapshot.disputed), ["42"]);
 });
 
 test("one unverified SKU blocks the whole order in either row order", async () => {
@@ -161,6 +236,7 @@ test("one unverified SKU blocks the whole order in either row order", async () =
   for (let i = 0; i < 2; i++) {
     assert.equal((await history.getWalletOrderSnapshot(true)).credits.length, 0);
     assert.equal((await history.getAdminOrderReport()).ordersByCustomer.has(customer), false);
+    assert.equal((await history.getOrderHistory(customer)).orders.length, 0);
     orders.reverse();
   }
 });

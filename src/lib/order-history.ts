@@ -320,21 +320,21 @@ async function savedCredits(customerId: string | undefined, liveIds: string[]) {
 
 // Both admin pages check the viewer before requesting the same cached report.
 export function getAdminOrderReport(customerId?: string) {
-  return buildOrderReport(customerId, false);
+  return buildOrderReport(customerId);
 }
 
-async function buildOrderReport(customerId: string | undefined, storedOnly: boolean) {
+async function buildOrderReport(customerId?: string) {
   const source = orderReportSource();
   if (source === "demo") {
     const latest = await reportCaches.demo.refresh(readDemoReport);
     const { report, updatedAt, stale } = reportCaches.demo.display(latest);
     return report ? { ordersByCustomer: report.ordersByCustomer, partial: report.partial, stale, updatedAt, simulation: true } : null;
   }
-  const report = storedOnly ? null : await getLiveReport(false, true);
+  const report = await getLiveReport(false, true);
   const liveOrders = customerId ? report?.ordersByCustomer.get(customerId) : undefined;
   const liveIds = liveOrders?.map(order => walletOrderKey(orderKey(order))) ?? [];
   const credits = await savedCredits(customerId, liveIds).catch(() => null);
-  if (!report && (!credits || (!storedOnly && !credits.length))) return null;
+  if (!report && !credits?.length) return null;
   // Keep archived credits out of the live reconciliation snapshot.
   const ordersByCustomer = new Map<string, MarketplaceOrder[]>();
   const known = new Set(report?.disputed);
@@ -369,7 +369,7 @@ async function buildOrderReport(customerId: string | undefined, storedOnly: bool
 
 export async function getOrderHistory(customerId: string): Promise<History> {
   if (!isCustomerTrackingId(customerId)) return { kind: "unavailable" };
-  const report = await buildOrderReport(customerId, true);
+  const report = await buildOrderReport(customerId);
   if (!report) return { kind: "unavailable" };
   const { ordersByCustomer, ...metadata } = report;
   return { kind: "available", orders: ordersByCustomer.get(customerId) ?? [], ...metadata };

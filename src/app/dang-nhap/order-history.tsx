@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { awaitingApproval, getOrderHistory, orderKey, ORDER_HISTORY_DAYS, orderReportSource, orderSource, orderStatusLabels } from "@/lib/order-history";
+import { awaitingApproval, getOrderHistory, getOrderImages, orderKey, ORDER_HISTORY_DAYS, orderSource, orderStatusLabels } from "@/lib/order-history";
 import { PLATFORM_NAMES } from "@/types/affiliate";
 import { OrderThumbnail } from "../order-thumbnail";
 
@@ -33,10 +33,10 @@ function historyMonths() {
 }
 
 function pageHref(page: number, month?: string) {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ section: "orders" });
   if (month) params.set("ordersMonth", month);
   if (page > 1) params.set("ordersPage", String(page));
-  return `/dang-nhap${params.size ? `?${params}` : ""}#lich-su-don`;
+  return `/dang-nhap?${params}#lich-su-don`;
 }
 
 export async function OrderHistory({ customerId, requestedPage, requestedMonth }: {
@@ -44,7 +44,6 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
   requestedPage: number;
   requestedMonth?: string;
 }) {
-  const storedOnly = orderReportSource() !== "demo";
   const history = await getOrderHistory(customerId);
   const months = historyMonths();
   const selectedMonth = months.find(({ value }) => value === requestedMonth);
@@ -54,6 +53,7 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
       <div className="order-state">
         <p role="status">Chưa tải được lịch sử đơn hàng. Vui lòng thử lại sau.</p>
         <form action="/dang-nhap#lich-su-don" method="get">
+          <input type="hidden" name="section" value="orders" />
           {selectedMonth && <input type="hidden" name="ordersMonth" value={selectedMonth.value} />}
           <button type="submit" className="action secondary-action">Thử lại</button>
         </form>
@@ -68,15 +68,17 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
   const page = Math.min(requestedPage, totalPages);
   const offset = (page - 1) * PAGE_SIZE;
   const orders = filteredOrders.slice(offset, offset + PAGE_SIZE);
+  const images = await getOrderImages(orders);
 
   return (
     <>
       <p className="order-footnote">
-        {storedOnly ? "Lịch sử hiển thị các đơn đã được ghi có vào ví." : history.updatedAt === null ? "Chưa có lần đồng bộ đầy đủ." : (
+        {history.updatedAt === null ? "Tạm thời chỉ hiển thị đơn đã lưu trong ví." : (
           <>Cập nhật{history.simulation ? " mô phỏng" : ""} lần cuối lúc <time dateTime={new Date(history.updatedAt).toISOString()}>{updatedLabel.format(history.updatedAt)}</time>.</>
         )}
       </p>
       <form action="/dang-nhap#lich-su-don" method="get" className="order-month-filter">
+        <input type="hidden" name="section" value="orders" />
         <label htmlFor="orders-month">Tháng đặt hàng</label>
         <select id="orders-month" name="ordersMonth" key={selectedMonth?.value ?? "all"} defaultValue={selectedMonth?.value ?? ""}>
           <option value="">Tất cả các tháng</option>
@@ -87,7 +89,7 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
       {history.stale && (
         <p className="order-state order-notice" role="status">Đang hiển thị đơn từ lần đồng bộ thành công gần nhất.</p>
       )}
-      {history.partial && !storedOnly && (
+      {history.partial && history.updatedAt !== null && (
         <p className="order-state order-notice" role="status">Lịch sử đơn hàng đang cập nhật. Một số đơn có thể chưa hiển thị.</p>
       )}
       {orders.length ? (
@@ -98,7 +100,7 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
               const source = orderSource(order);
               return (
                 <li key={key} className="order-line">
-                  <OrderThumbnail image={order.image ?? undefined} name={order.productName} />
+                  <OrderThumbnail image={images.get(key)} name={order.productName} />
                   <div className="order-info">
                     <p className="order-platform">{PLATFORM_NAMES[order.platform]}{source && order.merchant !== "archive" ? " · " + source : ""}</p>
                     {order.productName && <p className="order-product-name" title={order.productName}>{order.productName}</p>}
@@ -126,11 +128,11 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
         </>
       ) : (
         <div className="order-state">
-          <p className="order-state-title">{storedOnly ? "Chưa có đơn đã lưu trong khoảng thời gian này" : history.partial ? "Chưa thấy đơn trong phần đã tải" : selectedMonth ? "Chưa có đơn hàng trong tháng này" : "Chưa có đơn hàng được ghi nhận"}</p>
+          <p className="order-state-title">{history.partial ? "Chưa thấy đơn trong phần đã tải" : selectedMonth ? "Chưa có đơn hàng trong tháng này" : "Chưa có đơn hàng được ghi nhận"}</p>
           {selectedMonth ? (
             <Link prefetch={false} href={pageHref(1)} className="action secondary-action">Xem tất cả các tháng</Link>
-          ) : storedOnly ? null : (
-            <p>Đơn chỉ hiển thị sau khi được duyệt và xác minh đúng tài khoản.</p>
+          ) : (
+            <p>Chỉ những đơn có mã theo dõi khớp với tài khoản của bạn mới xuất hiện ở đây.</p>
           )}
           {!selectedMonth && !history.partial && <Link href="/" className="action secondary-action">Tạo link hoàn tiền</Link>}
         </div>

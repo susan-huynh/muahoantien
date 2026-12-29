@@ -21,9 +21,6 @@ function fixture(interval, frozen = false) {
     "./wallet-db": { walletPool: () => ({ ...client, connect: async () => client }) },
     "./wallet-bank": { bankKey: () => true },
     "./wallet-mongo": { mongoBackendSelected: () => false },
-    "./riohub": { rioConfig: () => ({}) },
-    "./tiktok-attribution": { isCustomerTrackingId: () => true },
-    "./order-report-cache": { createOrderReportCache: () => ({ refresh() { calls++; throw Error("Unexpected refresh"); } }) },
   };
   function load(name) {
     const source = readFileSync(new URL("../src/lib/" + name + ".ts", import.meta.url), "utf8");
@@ -39,21 +36,18 @@ function fixture(interval, frozen = false) {
   deps["./order-history"] = {
     getWalletOrderSnapshot() { calls++; return { checkedAt: 2, credits: [], disputed: [] }; },
   };
-  return { sql, calls: () => calls, wallet: load("wallet"), history: load("order-history") };
+  return { sql, calls: () => calls, wallet: load("wallet") };
 }
 
-test("zero interval reads saved wallet and history without refresh or row locks", async () => {
+test("zero interval reads saved wallet without refresh or row locks", async () => {
   for (const frozen of [false, true]) {
-    const { sql, calls, wallet, history } = fixture(" 0 ", frozen);
+    const { sql, calls, wallet } = fixture(" 0 ", frozen);
     assert.equal(await wallet.syncWalletOrders(), false);
     const result = await wallet.readWallet("customer");
     assert.equal(result.available, "50000");
     assert.equal(result.canWithdraw, !frozen);
     assert.match(sql[0], /READ ONLY$/);
     assert.equal(sql.at(-1), "COMMIT");
-    const orders = await history.getOrderHistory("customer");
-    assert.equal(orders.kind, "available");
-    assert.equal(orders.orders.length, 0);
     assert.equal(calls(), 0);
     assert.doesNotMatch(sql.join(" "), /\b(INSERT|UPDATE|DELETE|MERGE|CREATE)\b/i);
   }

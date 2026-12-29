@@ -21,11 +21,13 @@ export const dynamic = "force-dynamic";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ordersPage?: string | string[]; ordersMonth?: string | string[] }>;
+  searchParams: Promise<{ error?: string; section?: string | string[]; ordersPage?: string | string[]; ordersMonth?: string | string[] }>;
 }) {
   const [customer, params] = await Promise.all([getCustomer(), searchParams]);
   if (customer) {
     const displayName = customer.name?.trim() || "Thành viên Ví Vui";
+    // URL fragments aren't sent to the server. Keep order reads off the wallet route.
+    const showingOrders = params.section === "orders" || typeof params.ordersPage === "string" || typeof params.ordersMonth === "string";
     const ordersPage = typeof params.ordersPage === "string" && /^[1-9][0-9]{0,3}$/.test(params.ordersPage)
       ? Number(params.ordersPage)
       : 1;
@@ -35,13 +37,13 @@ export default async function AccountPage({
       <main className="account-main member-main wrap" id="main-content" tabIndex={-1}>
         <Link className="guide-link account-back" href="/">Về trang tạo link</Link>
         <h1>Tài khoản của bạn</h1>
-        <AccountSections panels={{
-          "vi-hoan-tien": (
+        <AccountSections showingOrders={showingOrders} panels={{
+          "vi-hoan-tien": !showingOrders && (
             <Suspense fallback={<p id="vi-hoan-tien" className="wallet-loading" role="status" tabIndex={-1}>Đang tải số dư hoàn tiền…</p>}>
               <WalletPanel customerId={customer.cashbackId} />
             </Suspense>
           ),
-          "lich-su-don": <section className="converter order-card" id="lich-su-don" aria-labelledby="orders-title" tabIndex={-1}>
+          "lich-su-don": showingOrders && <section className="converter order-card" id="lich-su-don" aria-labelledby="orders-title" tabIndex={-1}>
             {!orderSyncDisabled() && <OrderRefresh />}
             <header className="converter-head order-card-header">
               <h2 id="orders-title">Lịch sử đơn hàng</h2>
@@ -51,9 +53,9 @@ export default async function AccountPage({
               <OrderHistory customerId={customer.cashbackId} requestedPage={ordersPage}
                 requestedMonth={typeof params.ordersMonth === "string" ? params.ordersMonth : undefined} />
             </Suspense>
-            <p className="order-footnote">{!orderSyncDisabled() && "Trang tự cập nhật khi đang mở. "}Chỉ hiển thị đơn đã duyệt và xác minh đúng tài khoản. Tiền hoàn được tính bằng {cashbackPercent()}% hoa hồng thực tế.</p>
+            <p className="order-footnote">{!orderSyncDisabled() && "Trang tự cập nhật khi đang mở. "}Tiền hoàn dự kiến chưa được cộng vào ví. Chỉ đơn đã duyệt và xác minh đúng tài khoản mới đủ điều kiện nhận {cashbackPercent()}% hoa hồng thực tế.</p>
           </section>,
-          "thong-tin-tai-khoan": <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
+          "thong-tin-tai-khoan": !showingOrders && <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
             <div className="profile-cover" aria-hidden="true" />
             <div className="profile-details">
               <ProfileAvatar name={displayName} image={customer.image} />
