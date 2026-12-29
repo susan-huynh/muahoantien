@@ -27,6 +27,7 @@ function pageNumber(value: string | string[] | undefined) {
 }
 
 export const metadata: Metadata = { title: "Quản lý tài khoản | Ví Vui", robots: { index: false, follow: false } };
+export const dynamic = "force-dynamic";
 
 export default async function CustomerAccounts({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

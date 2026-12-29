@@ -14,6 +14,7 @@ import { AdminMenu } from "./admin-menu";
 import { CustomerSearch } from "./customer-search";
 
 export const metadata = { title: "Tổng quan quản trị | Ví Vui", robots: { index: false, follow: false } };
+export const dynamic = "force-dynamic";
 
 const colors = { shopee: "#df562b", lazada: "#6859bd", tiktok: "#137a68" };
 const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });

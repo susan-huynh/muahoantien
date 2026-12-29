@@ -35,6 +35,15 @@ jobs:
           docker build -t mht:ci \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+      - name: Check that admin pages render per request
+        run: |
+          docker run --rm --network none mht:ci node -e '
+            const { routes } = require("./.next/prerender-manifest.json");
+            for (const path of ["/quan-tri", "/quan-tri/tai-khoan", "/quan-tri/rut-tien"]) {
+              if (Object.hasOwn(routes, path)) throw new Error("Prerendered admin route " + path);
+              console.log("Not prerendered:", path);
+            }
+          '
       - name: Test isolated Postgres, app, backup and restore
         env:
           APP_IMAGE: mht:ci
