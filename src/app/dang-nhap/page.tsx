@@ -51,7 +51,7 @@ export default async function AccountPage({
               <OrderHistory customerId={customer.cashbackId} requestedPage={ordersPage}
                 requestedMonth={typeof params.ordersMonth === "string" ? params.ordersMonth : undefined} />
             </Suspense>
-            <p className="order-footnote">{!orderSyncDisabled() && "Trang tự cập nhật khi đang mở. "}Đơn được duyệt sẽ được hoàn {cashbackPercent()}% hoa hồng thực tế. Tiền dự kiến có thể thay đổi khi đối soát.</p>
+            <p className="order-footnote">{!orderSyncDisabled() && "Trang tự cập nhật khi đang mở. "}Chỉ hiển thị đơn đã duyệt và xác minh đúng tài khoản. Tiền hoàn được tính bằng {cashbackPercent()}% hoa hồng thực tế.</p>
           </section>,
           "thong-tin-tai-khoan": <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
             <div className="profile-cover" aria-hidden="true" />

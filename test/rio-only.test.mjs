@@ -12,7 +12,12 @@ function fixture() {
   };
   const orders = [];
   const requests = [];
-  const deps = { mongodb: {}, "./wallet-db": {}, "./wallet-mongo": {} };
+  const saved = [];
+  const deps = {
+    mongodb: {},
+    "./wallet-db": { walletPool: () => ({ query: async () => ({ rows: saved }) }) },
+    "./wallet-mongo": { mongoBackendSelected: () => false },
+  };
   function load(id) {
     if (id.startsWith("node:")) return createRequire(import.meta.url)(id);
     if (deps[id]) return deps[id];
@@ -36,10 +41,41 @@ function fixture() {
   const history = load("./order-history");
   const customer = "mht_" + "a".repeat(32);
   const tag = load("./tiktok-attribution").createTrackingTag(customer).replace(".", "-");
-  return { env, orders, requests, history, customer, tag };
+  return { env, orders, requests, history, customer, tag, saved };
 }
 
 const endpoint = "https://riohub.vn/api/v1/partner/tiktok/affiliate/orders";
+
+test("history shows approved orders only and wallet still receives explicit reversals", async () => {
+  const { history, orders, customer, tag, saved } = fixture();
+  const row = { sub_id: tag, sku_id: "7", create_time: 1798000000, currency: "VND",
+    status: 2, settlement_status: "SETTLED", payment_status: "SETTLED", actual_commission: "1000" };
+  orders.push(
+    { ...row, order_id: "1" },
+    { ...row, order_id: "2", status: 1 },
+    { ...row, order_id: "3", status: 3, settlement_status: "REFUNDED" },
+    { ...row, order_id: "4", payment_status: "AWAITING PAYMENT" },
+    { ...row, order_id: "5", status: 3, settlement_status: "CANCELLED" },
+    { ...row, order_id: "6", creator_username: "someone_else" },
+  );
+  saved.push({ id: "3", customer, amount: "800", disputed: false });
+  const report = await history.getOrderHistory(customer);
+  assert.deepEqual(Array.from(report.orders, o => o.id), ["1"]);
+  const snapshot = await history.getWalletOrderSnapshot(true);
+  assert.deepEqual(Array.from(snapshot.credits, c => [c.order_id, c.amount]), [["1", 800], ["3", 0], ["5", 0]]);
+});
+
+test("one unverified SKU blocks the whole order in either row order", async () => {
+  const { history, orders, customer, tag } = fixture();
+  const row = { sub_id: tag, sku_id: "1", order_id: "42", create_time: 1798000000,
+    currency: "VND", status: 2, actual_commission: "1000" };
+  orders.push(row, { ...row, sku_id: "2", status: 1, sub_id: "" });
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await history.getWalletOrderSnapshot(true)).credits.length, 0);
+    assert.equal((await history.getOrderHistory(customer)).orders.length, 0);
+    orders.reverse();
+  }
+});
 
 test("missing RioHub configuration or failed GET never selects a fallback", async () => {
   const { env, history, requests } = fixture();

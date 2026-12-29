@@ -132,7 +132,7 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
           {selectedMonth ? (
             <Link prefetch={false} href={pageHref(1)} className="action secondary-action">Xem tất cả các tháng</Link>
           ) : storedOnly ? null : (
-            <p>Nếu bạn đã đặt hàng, đơn sẽ tự hiện khi TikTok Shop gửi dữ liệu về giao dịch qua link của bạn.</p>
+            <p>Đơn chỉ hiển thị sau khi được duyệt và xác minh đúng tài khoản.</p>
           )}
           {!selectedMonth && !history.partial && <Link href="/" className="action secondary-action">Tạo link hoàn tiền</Link>}
         </div>

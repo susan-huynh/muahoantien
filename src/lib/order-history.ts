@@ -323,7 +323,13 @@ export async function getOrderReport(customerId?: string, storedOnly = false) {
   if (source === "demo") {
     const latest = await reportCaches.demo.refresh(readDemoReport);
     const { report, updatedAt, stale } = reportCaches.demo.display(latest);
-    return report ? { ordersByCustomer: report.ordersByCustomer, partial: report.partial, stale, updatedAt, simulation: true } : null;
+    if (!report) return null;
+    const ordersByCustomer = new Map<string, MarketplaceOrder[]>();
+    for (const [owner, orders] of report.ordersByCustomer) {
+      const approved = orders.filter(order => order.status === "confirmed");
+      if (approved.length) ordersByCustomer.set(owner, approved);
+    }
+    return { ordersByCustomer, partial: report.partial, stale, updatedAt, simulation: true };
   }
   const report = storedOnly ? null : await getLiveReport(false, true);
   const liveOrders = customerId ? report?.ordersByCustomer.get(customerId) : undefined;
@@ -338,6 +344,8 @@ export async function getOrderReport(customerId?: string, storedOnly = false) {
     for (const order of orders) known.add(orderKey(order));
     if (customerId && customerId !== owner) continue;
     const visible = orders.filter(order => {
+      // Keep reversals in the wallet snapshot and suppress stale archive entries.
+      if (order.status !== "confirmed") return false;
       const saved = archived.get(walletOrderKey(orderKey(order)));
       return !saved || (!saved.disputed && saved.customer === owner);
     });

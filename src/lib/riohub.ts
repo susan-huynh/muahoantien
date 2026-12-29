@@ -95,6 +95,7 @@ export async function rioProducts(config: Config, productIds: string[]) {
 
 export async function rioOrders(config: Config, start: number, end: number, signal: AbortSignal) {
   const grouped = new Map<string, Item[]>();
+  const unverified = new Set<string>();
   const seen = new Set<string>();
   let total: number | undefined;
   let received = 0;
@@ -115,8 +116,6 @@ export async function rioOrders(config: Config, start: number, end: number, sign
     }
     total = data.total;
     for (const row of data.orders) {
-      const customer = readRioTrackingTag(row);
-      if (!customer) continue;
       const id = row.order_id;
       const sku = id + ":" + row.sku_id;
       if (!/^\d{1,64}$/.test(id) || typeof id !== "string" || !row.sku_id || seen.has(sku) ||
@@ -124,6 +123,12 @@ export async function rioOrders(config: Config, start: number, end: number, sign
         throw new Error("Incomplete RioHub order");
       }
       seen.add(sku);
+      // A missing tag on any page prevents a partial order from being credited.
+      const customer = readRioTrackingTag(row);
+      if (!customer || (row.creator_username != null && row.creator_username !== config.creator)) {
+        unverified.add(id);
+        continue;
+      }
       const date = new Date((row.create_time + 7 * 3600) * 1000).toISOString().slice(0,10);
       const items = grouped.get(id) ?? [];
       const productId = typeof row.product_id === "string" && /^\d{1,32}$/.test(row.product_id)
@@ -133,7 +138,10 @@ export async function rioOrders(config: Config, start: number, end: number, sign
       grouped.set(id, items);
     }
     received += data.orders.length;
-    if (received === total) return grouped;
+    if (received === total) {
+      for (const id of unverified) grouped.delete(id);
+      return grouped;
+    }
     if (!data.orders.length) break;
   }
   throw new Error("Incomplete RioHub report");

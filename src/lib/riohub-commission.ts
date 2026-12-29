@@ -20,6 +20,10 @@ export function rioCommission(row: Record<string, unknown>): RioCommission {
     const cancelled = states.some(value => value === "CANCELLED" || value === "CANCELED");
     return { status: cancelled ? "cancelled" : "rejected", amount: 0 };
   }
+  // Do not credit an approval that contradicts the provider's settlement fields.
+  if (row.status === 2 && states.some(state => state && state !== "SETTLED")) {
+    return { status: "pending", amount: null };
+  }
   const status = row.status === 2 ? "confirmed" :
     states.includes("AWAITING PAYMENT") ? "awaitingPayment" : "pending";
   const amount = row.status === 2 ? row.actual_commission : row.est_commission;
