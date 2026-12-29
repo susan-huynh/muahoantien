@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { formatCustomerCode } from "@/lib/customer-code";
+import { displayCustomerCode } from "@/lib/customer-codes";
 
-export function CustomerCodeLabel({ id, href }: { id: string; href?: string }) {
-  const code = <code>{formatCustomerCode(id)}</code>;
+export async function CustomerCodeLabel({ id, href }: { id: string; href?: string }) {
+  const code = <code>{await displayCustomerCode(id)}</code>;
   return (
     <p className="customer-code-label">
       <span>Mã khách hàng</span>

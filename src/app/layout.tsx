@@ -3,7 +3,7 @@ import Script from "next/script";
 import "./globals.css";
 
 const title = "Ví Vui — Mua sắm thả ga, tiền về vui ví.";
-const description = "Tạo link hoàn tiền từ link sản phẩm TikTok Shop.";
+const description = "Tạo link sản phẩm Shopee và TikTok Shop trên Ví Vui.";
 const siteOrigin = URL.parse(process.env.NEXTAUTH_URL?.trim() ?? "")?.origin;
 
 export const metadata: Metadata = {
@@ -11,7 +11,11 @@ export const metadata: Metadata = {
   title,
   description,
   openGraph: { siteName: "Ví Vui", title, description, locale: "vi_VN", type: "website" },
-  other: { "page-type": "software", "site-kind": "software" },
+  other: {
+    "page-type": "software",
+    "site-kind": "software",
+    "mitgo-verification": "f36a47e3-ffcf-4983-8cd2-78e7b475e5e9",
+  },
 };
 
 export const viewport: Viewport = { themeColor: "#f7f8f4" };

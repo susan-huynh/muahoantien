@@ -1,5 +1,6 @@
 import { orderReportSource, refreshDemoOrderHistory } from "./order-history";
 import { syncWalletOrders } from "./wallet";
+import { warmCustomerDirectory } from "./customer-directory";
 
 const runtime = globalThis as typeof globalThis & { mhtOrderSyncStarted?: boolean };
 
@@ -28,4 +29,9 @@ export function startOrderSync() {
 
   // Let the server finish starting before making provider or database requests.
   setTimeout(run, 0).unref();
+  if (source === "live") {
+    setTimeout(() => {
+      void warmCustomerDirectory().catch(() => console.warn("[customer-directory] Initial lookup unavailable"));
+    }, 0).unref();
+  }
 }

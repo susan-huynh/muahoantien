@@ -29,7 +29,9 @@ export async function orderCustomers(ids: string[]) {
   return result?.rows ?? [];
 }
 
-export async function listCustomerAccounts(page: number, id?: string, search = "", buyerIds: string[] = []) {
+export async function listCustomerAccounts(page: number, id?: string, search = "", additionalIds: string[] = []) {
+  // A detail lookup must never inherit a different customer's external record.
+  const externalIds = id ? additionalIds.filter(value => value === id) : additionalIds;
   const offset = (page - 1) * accountPageSize;
   const limit = accountPageSize + 1;
   if (mongoBackendSelected()) {
@@ -67,9 +69,15 @@ export async function listCustomerAccounts(page: number, id?: string, search = "
         ...window,
         { $set: { name: null, email: null, last_login: null, priority: 2 } },
       ] } },
-      ...(buyerIds.length ? [{
+      { $unionWith: { coll: db.shopeeLinks.collectionName, pipeline: [
+        { $match: search ? { customer_id: literal } : customer },
+        { $group: { _id: "$customer_id" } },
+        ...window,
+        { $set: { name: null, email: null, last_login: null, priority: 3 } },
+      ] } },
+      ...(externalIds.length ? [{
         $unionWith: { pipeline: [
-          { $documents: buyerIds.filter(buyer => literal.test(buyer)).map(_id => ({ _id, priority: 3 })) },
+          { $documents: externalIds.filter(value => literal.test(value)).map(_id => ({ _id, priority: 3 })) },
           ...window,
         ] },
       }] : []),
@@ -86,6 +94,7 @@ export async function listCustomerAccounts(page: number, id?: string, search = "
       SELECT id FROM wallet_accounts WHERE $1::text IS NULL OR id = $1
       UNION SELECT customer_id FROM wallet_withdrawals WHERE $1 IS NULL OR customer_id = $1
       UNION SELECT customer_id FROM wallet_credits WHERE $1 IS NULL OR customer_id = $1
+      UNION SELECT customer_id FROM shopee_links WHERE $1 IS NULL OR customer_id = $1
       UNION SELECT unnest($5::text[])
     )
     SELECT c.id, COALESCE(a.name, w.customer_name) AS name, a.email, a.last_login
@@ -98,7 +107,7 @@ export async function listCustomerAccounts(page: number, id?: string, search = "
       OR strpos(lower(COALESCE(a.name, w.customer_name)), lower($2)) > 0
       OR strpos(lower(a.email), lower($2)) > 0
     ORDER BY c.id LIMIT $3 OFFSET $4
-  `, [id ?? null, search, limit, id ? 0 : offset, buyerIds]);
+  `, [id ?? null, search, limit, id ? 0 : offset, externalIds]);
   return result.rows;
 }
 

@@ -1,3 +1,4 @@
+import { displayCustomerCode } from "@/lib/customer-codes";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -57,6 +58,7 @@ export default async function AccountPage({
               <ProfileAvatar name={displayName} image={customer.image} />
               <h2 id="profile-title">{displayName}</h2>
               {customer.email && <p>{customer.email}</p>}
+              <p>Mã khách hàng <code>{await displayCustomerCode(customer.cashbackId)}</code></p>
               <nav className="account-links" aria-label="Tiện ích tài khoản">
                 <Link className="action primary-action" href="/ho-tro">Hỗ trợ đơn hàng</Link>
                 {isWalletAdmin(customer.cashbackId) && <Link className="action secondary-action" href="/quan-tri" prefetch={false}>Quản trị</Link>}

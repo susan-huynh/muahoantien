@@ -49,6 +49,8 @@ export function openMongoWallet(uri: string, database = "muahoantien") {
     client,
     members: db.collection<import("./members").Member>("vivui_members"),
     accounts: db.collection<{ _id: string; name: string | null; email: string; last_login: Date }>("wallet_accounts"),
+    customerCodes: db.collection<{ _id: string; code: string }>("customer_codes"),
+    shopeeLinks: db.collection<import("./shopee-history").ShopeeEntry>("shopee_links"),
     credits: db.collection<Credit>("wallet_credits"),
     withdrawals: db.collection<Withdrawal>("wallet_withdrawals"),
     state: db.collection<WalletState>("wallet_sync"),
@@ -59,6 +61,8 @@ export type MongoWallet = ReturnType<typeof openMongoWallet>;
 
 export async function ensureMongoWallet(store: MongoWallet) {
   await store.state.updateOne({ _id: "wallet" }, { $setOnInsert: { checked_at: 0, revision: 0, ready: false } }, { upsert: true });
+  await store.customerCodes.createIndex({ code: 1 }, { unique: true });
+  await store.shopeeLinks.createIndex({ customer_id: 1, created_at: -1, _id: -1 });
   await store.credits.createIndex({ customer_id: 1 });
   await store.withdrawals.createIndexes([
     { key: { customer_id: 1, request_key: 1 }, unique: true },

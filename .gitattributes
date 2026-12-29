@@ -1,0 +1,6 @@
+*.sh text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+compose.production.yml text eol=lf
+deploy/nginx/*.conf text eol=lf
+deploy/systemd/* text eol=lf

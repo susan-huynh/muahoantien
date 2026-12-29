@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import Facebook from "next-auth/providers/facebook";
 import { authenticate } from "./members";
 import GoogleProvider from "next-auth/providers/google";
+import { customerSubId } from "./customer-codes";
 import { recordCustomerLogin } from "./customer-accounts";
 import { isCustomerTrackingId } from "./tiktok-attribution";
 
@@ -71,6 +72,10 @@ export const authOptions: NextAuthOptions = {
           "mht_" + createHash("sha256").update("mua-hoan-tien:" + account.provider + ":" + account.providerAccountId)
             .digest("hex").slice(0, 32);
         token.cashbackId = cashbackId;
+        await customerSubId(cashbackId).catch(() => {
+          // A temporary registry outage must not block sign-in or TikTok conversions.
+          console.warn("Could not reserve customer code");
+        });
         await recordCustomerLogin(cashbackId, token.name ?? null, token.email ?? "").catch(() => {
           console.warn("Could not record customer login");
         });

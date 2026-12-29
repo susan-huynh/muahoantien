@@ -11,6 +11,35 @@ export function rioConfig() {
 
 type Config = NonNullable<ReturnType<typeof rioConfig>>;
 
+// The directory only needs verified account IDs. Never use link counts as orders.
+export async function rioLinkCustomers(config: Config) {
+  const ids = new Set<string>();
+  const signal = AbortSignal.timeout(6000);
+  let received = 0;
+  for (let page = 1; page <= 100; page++) {
+    const url = new URL(base + "links");
+    url.search = new URLSearchParams({
+      creator_username: config.creator, page: String(page), page_size: "200",
+    }).toString();
+    const response = await fetch(url, {
+      headers: { "X-Riohub-Api-Key": config.key }, cache: "no-store", redirect: "error", signal,
+    });
+    if (!response.ok) throw new Error("Link directory unavailable");
+    const data = await response.json();
+    if (data?.creator_username !== config.creator || data.page !== page || !Array.isArray(data.links) ||
+        !Number.isSafeInteger(data.total) || data.total < 0) throw new Error("Invalid link directory");
+    for (const row of data.links) {
+      if (!row || typeof row.sub_id !== "string") continue;
+      const id = readRioTrackingTag(row);
+      if (id) ids.add(id);
+    }
+    received += data.links.length;
+    if (received === data.total) return ids;
+    if (!data.links.length || received > data.total) break;
+  }
+  throw new Error("Incomplete link directory");
+}
+
 export class RioLinkError extends Error {
   constructor(readonly reason: "configuration" | "ineligible" | "rate-limit" | "invalid-url") {
     super(reason);

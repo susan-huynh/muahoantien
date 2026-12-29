@@ -45,4 +45,18 @@ CREATE TABLE IF NOT EXISTS wallet_accounts (
   last_login timestamptz NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS customer_codes (
+  customer_id text PRIMARY KEY,
+  code text NOT NULL UNIQUE CHECK (code ~ '^MHT[0-9A-F]{12}$')
+);
+
+CREATE TABLE IF NOT EXISTS shopee_links (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id text NOT NULL,
+  product_url text NOT NULL,
+  sub_id text NOT NULL,
+  created_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shopee_links_customer_idx ON shopee_links (customer_id, created_at DESC, id DESC);
+
 COMMIT;

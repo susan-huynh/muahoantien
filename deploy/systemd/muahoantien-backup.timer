@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Muahoantien backup schedule
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Asia/Ho_Chi_Minh
+Persistent=true
+Unit=muahoantien-backup.service
+
+[Install]
+WantedBy=timers.target

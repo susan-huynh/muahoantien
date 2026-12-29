@@ -5,10 +5,13 @@ import { awaitingApproval, getOrderImages, getOrderReport, orderKey, orderSource
 import { OrderRefresh } from "../order-refresh";
 import { OrderThumbnail } from "../order-thumbnail";
 import { orderCustomers } from "@/lib/customer-accounts";
-import { customerCodeSearchTerm } from "@/lib/customer-code";
+import { adminSearchTerm, displayCustomerCode } from "@/lib/customer-codes";
+import { customerDirectory } from "@/lib/customer-directory";
+import { isCustomerTrackingId } from "@/lib/tiktok-attribution";
 import { PLATFORM_NAMES, type Platform } from "@/types/affiliate";
 import { SiteHeader } from "../site-header";
 import { AdminMenu } from "./admin-menu";
+import { CustomerSearch } from "./customer-search";
 
 export const metadata = { title: "Tổng quan quản trị | Ví Vui", robots: { index: false, follow: false } };
 
@@ -27,11 +30,15 @@ export default async function Dashboard({ searchParams }: {
 
   const params = await searchParams;
   const days = params.days === "7" ? 7 : params.days === "90" ? 90 : 30;
-  const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
-  const search = customerCodeSearchTerm(query).toLowerCase();
+  const query = typeof params.q === "string" ? await adminSearchTerm(params.q.trim().slice(0, 120)) : "";
+  const search = query.toLowerCase();
   const status = typeof params.status === "string" && Object.hasOwn(statuses, params.status) ? params.status : "";
   const platform = typeof params.platform === "string" && Object.hasOwn(PLATFORM_NAMES, params.platform) ? params.platform : "";
-  const report = await getOrderReport().catch(() => null);
+  const [report, directory] = await Promise.all([
+    getOrderReport().catch(() => null),
+    isCustomerTrackingId(search) ? customerDirectory(1, search).catch(() => null) : null,
+  ]);
+  const match = directory?.accounts?.find(account => account.id === search);
   const now = new Date().getTime();
   const dates = Array.from({ length: days }, (_, index) => localDate.format(now - (days - index - 1) * 86400000));
   const daily = new Map(dates.map(date => [date, 0]));
@@ -75,7 +82,7 @@ export default async function Dashboard({ searchParams }: {
         <AdminMenu active="overview" />
       </div>
       <form className="report-filter" action="/quan-tri">
-        <input type="search" name="q" defaultValue={query} placeholder="Mã đơn, tên, email hoặc mã khách" aria-label="Tìm đơn hàng" maxLength={120} />
+        <CustomerSearch query={query} />
         <select name="days" aria-label="Thời gian" defaultValue={days}>
           {[7,30,90].map(n => <option value={n} key={n}>{n} ngày qua</option>)}
         </select>
@@ -90,6 +97,20 @@ export default async function Dashboard({ searchParams }: {
         <button className="action primary-action">Lọc đơn</button>
         <Link className="guide-link" href="/quan-tri">Đặt lại</Link>
       </form>
+      {match ? (
+        <p className="wallet-note">
+          <Link className="guide-link" href={`/quan-tri/tai-khoan?customer=${match.id}`} prefetch={false}>
+            Xem hồ sơ {match.name || match.email || await displayCustomerCode(match.id)}
+          </Link>
+          {report && !orders.length && " · Không có đơn phù hợp với bộ lọc hiện tại."}
+        </p>
+      ) : query && !orders.length ? (
+        <p className="wallet-note">
+          <Link className="guide-link" href={"/quan-tri/tai-khoan?" + new URLSearchParams({ q: query })}>
+            Tìm trong danh sách tài khoản, kể cả khách chưa có đơn
+          </Link>
+        </p>
+      ) : null}
       {!report ? <p role="status">Chưa tải được báo cáo đơn hàng. Vui lòng thử lại sau.</p> : <>
         <p className="report-time">
           {report.simulation && "Dữ liệu mô phỏng · "}

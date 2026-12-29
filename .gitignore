@@ -3,6 +3,13 @@
 /next-env.d.ts
 /*.tsbuildinfo
 .env*
+!.env.production.example
+/.release*
+/.backup-enabled
+/backups/
+/transfers/
+*.dump
+*.pgpass
 env.example
 /.taste-skill/
 /.playwright-mcp/

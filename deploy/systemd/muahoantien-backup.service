@@ -1,0 +1,17 @@
+[Unit]
+Description=Back up and verify Muahoantien PostgreSQL
+After=docker.service network-online.target
+ConditionPathExists=/opt/apps/muahoantien/.backup-enabled
+ConditionPathExists=/opt/apps/muahoantien/.env.production
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/opt/apps/muahoantien
+Environment=RETENTION_DAYS=7
+EnvironmentFile=-/etc/default/muahoantien-backup
+UMask=0077
+Nice=10
+TimeoutStartSec=1h
+ExecStart=/bin/bash scripts/backup-db.sh

@@ -1,0 +1,128 @@
+name: VPS
+on:
+  pull_request:
+  push:
+    branches: [main, vps/phase3]
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type DEPLOY after reviewing production readiness
+        required: true
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx next typegen && npx tsc --noEmit
+      - run: npm test
+      - run: docker build -t mht:ci .
+      - name: Test isolated Postgres, app, backup and restore
+        env:
+          APP_IMAGE: mht:ci
+        run: |
+          for f in scripts/*.sh deploy/postgres/*.sh; do bash -n "$f"; done
+          umask 077
+          sed -E '/^(APP_DB_PASSWORD|POSTGRES_PASSWORD|NEXTAUTH_SECRET|WALLET_BANK_KEY)=/d' .env.production.example > .env.production
+          for key in APP_DB_PASSWORD POSTGRES_PASSWORD NEXTAUTH_SECRET; do
+            echo "$key=$(openssl rand -hex 32)" >> .env.production
+          done
+          echo "WALLET_BANK_KEY=$(openssl rand -base64 32)" >> .env.production
+          dc() { docker compose --env-file .env.production -f compose.production.yml "$@"; }
+          dc config --quiet
+          docker run --rm -v "$PWD/deploy/nginx/muahoantien.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine nginx -t
+          dc up -d --wait db
+          dc exec -T db psql -XAt -U postgres -c "SELECT current_setting('server_version_num')::int / 10000" | grep -qx 18
+          dc exec -T db createdb -U postgres -O mht muahoantien
+          dc exec -T db psql -X -U mht -d muahoantien -v ON_ERROR_STOP=1 < db/wallet.sql
+          dc exec -T db psql -X -U mht -d muahoantien < test/vps-fixture.sql
+          fingerprint() { dc exec -T db psql -XqAt -U mht -d "$1" < deploy/postgres/checksums.sql; }
+          fingerprint muahoantien > "$RUNNER_TEMP/before"
+          test "$(wc -l < "$RUNNER_TEMP/before")" -eq 7
+          dc up -d --wait app
+          test "$(dc exec -T app id -u)" != 0
+          test "$(dc port app 3000)" = "127.0.0.1:3000"
+          curl -fsS http://127.0.0.1:3000/dang-nhap >/dev/null
+          bash scripts/backup-db.sh
+          bash scripts/restore-db.sh backups/*.dump rehearsal
+          if bash scripts/restore-db.sh backups/*.dump rehearsal; then
+            echo "Existing database was accepted unexpectedly" >&2
+            exit 1
+          fi
+          dc exec -T db psql -X -U mht -d rehearsal < deploy/postgres/validate.sql
+          dc exec -T db psql -XAt -U mht -d rehearsal -c 'SELECT count(*) FROM wallet_sync' | grep -qx 1
+          fingerprint rehearsal > "$RUNNER_TEMP/after"
+          diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+          # Exercise the real Compose rollback path without registry or production credentials.
+          printf 'FROM mht:ci\nCMD ["node","-e","process.exit(1)"]\n' | docker build -t mht:broken -
+          source scripts/vps-common.sh
+          source scripts/release.sh
+          export APP_IMAGE=mht:broken
+          if release_app; then exit 1; fi
+          test "$APP_IMAGE" = mht:ci
+          test "$(docker inspect -f '{{.Config.Image}}' "$(dc ps -q app)")" = mht:ci
+          curl -fsS http://127.0.0.1:3000/api/auth/providers >/dev/null
+      - name: Export verified image for loopback deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/vps/phase3'
+        run: |
+          docker tag mht:ci "mht:$GITHUB_SHA"
+          docker save "mht:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/image.tar.gz"
+          sha256sum "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/vps/phase3'
+        with:
+          name: image-${{ github.sha }}
+          path: ${{ runner.temp }}/image.tar.gz
+          compression-level: 0
+          retention-days: 1
+      - id: publish
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/vps/phase3')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          repo=ghcr.io/${GITHUB_REPOSITORY,,}
+          docker tag mht:ci "$repo:$GITHUB_SHA"
+          docker push "$repo:$GITHUB_SHA"
+          image=$(docker image inspect "$repo:$GITHUB_SHA" --format '{{index .RepoDigests 0}}')
+          [[ $image == "$repo"@sha256:* ]]
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          printf 'Verified image: `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"
+  deploy:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirmation == 'DEPLOY'
+    environment: production
+    concurrency: muahoantien-production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check host files and deploy approved digest
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST_KEY: ${{ secrets.VPS_KNOWN_HOSTS }}
+          IMAGE: ${{ needs.verify.outputs.image }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/vps
+          printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          [[ $IMAGE =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]]
+          sha256sum compose.production.yml scripts/*.sh deploy/postgres/* | \
+            ssh -i ~/.ssh/vps -o BatchMode=yes -o StrictHostKeyChecking=yes deploy@135.126.222.96 \
+            "cd /opt/apps/muahoantien && sha256sum -c - && bash scripts/deploy.sh '$IMAGE'"

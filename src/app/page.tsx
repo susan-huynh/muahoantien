@@ -5,5 +5,6 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const customer = await getCustomer();
-  return <Converter options={loginOptions} signedIn={Boolean(customer)} />;
+  const shopeeEnabled = Boolean(process.env.NEXTAUTH_SECRET?.trim());
+  return <Converter shopeeEnabled={shopeeEnabled} options={loginOptions} signedIn={Boolean(customer)} />;
 }

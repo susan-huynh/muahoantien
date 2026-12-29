@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCustomer, isWalletAdmin } from "@/lib/auth";
-import { accountPageSize, listCustomerAccounts, listCustomerWithdrawalHistory } from "@/lib/customer-accounts";
+import { accountPageSize, listCustomerWithdrawalHistory } from "@/lib/customer-accounts";
+import { shopeeHistory, shopeePageSize } from "@/lib/shopee-history";
+import { customerDirectory } from "@/lib/customer-directory";
+import { adminSearchTerm } from "@/lib/customer-codes";
 import { customerCodeSearchTerm } from "@/lib/customer-code";
 import { getOrderHistory, getOrderImages, getOrderReport, orderKey, orderSource, ORDER_HISTORY_DAYS, orderStatusLabels } from "@/lib/order-history";
 import { OrderThumbnail } from "../../order-thumbnail";
@@ -12,6 +15,7 @@ import { readWalletReview } from "@/lib/wallet";
 import { PLATFORM_NAMES } from "@/types/affiliate";
 import { AdminMenu } from "../admin-menu";
 import { CustomerCodeLabel } from "../customer-code-label";
+import { CustomerSearch } from "../customer-search";
 import { SiteHeader } from "../../site-header";
 
 const route = "/quan-tri/tai-khoan";
@@ -32,19 +36,23 @@ export default async function CustomerAccounts({ searchParams }: {
   if (!isWalletAdmin(admin.cashbackId)) notFound();
 
   const params = await searchParams;
-  const id = typeof params.customer === "string" ? params.customer : undefined;
+  const id = typeof params.customer === "string" ? customerCodeSearchTerm(params.customer.trim()) : undefined;
   if (params.customer !== undefined && (!id || !isCustomerTrackingId(id))) notFound();
   const page = pageNumber(params.page);
   const listPage = pageNumber(params.listPage);
-  const search = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
+  const search = typeof params.q === "string" ? await adminSearchTerm(params.q.trim().slice(0, 120)) : "";
   const report = id ? null : await getOrderReport().catch(() => null);
   const buyerIds = Array.from(report?.ordersByCustomer.keys() ?? []);
-  const [accounts, wallet, history, purchases] = await Promise.all([
-    listCustomerAccounts(page, id, id ? "" : customerCodeSearchTerm(search), buyerIds).catch(() => null),
+  const linksPage = pageNumber(params.linksPage);
+  const [links, directory, wallet, history, purchases] = await Promise.all([
+    id ? shopeeHistory(id, linksPage).catch(() => null) : null,
+    customerDirectory(page, id ?? (isCustomerTrackingId(search) ? search : undefined),
+      id || isCustomerTrackingId(search) ? "" : search, buyerIds).catch(() => null),
     id ? readWalletReview(id, false).catch(() => null) : null,
     id ? listCustomerWithdrawalHistory(id, page).catch(() => null) : null,
     id ? getOrderHistory(id).catch(() => null) : null,
   ]);
+  const accounts = directory?.accounts;
   const orders = purchases?.kind === "available" ? purchases.orders : [];
   const orderPages = Math.max(1, Math.ceil(orders.length / accountPageSize));
   const ordersPage = Math.min(pageNumber(params.ordersPage), orderPages);
@@ -52,7 +60,7 @@ export default async function CustomerAccounts({ searchParams }: {
   const visibleOrders = orders.slice(orderOffset, orderOffset + accountPageSize);
   const images = await getOrderImages(visibleOrders);
   const account = accounts?.[0];
-  if (id && accounts && !account && !orders.length) notFound();
+  if (id && accounts && !account && !orders.length && !directory.incomplete) notFound();
   const name = account?.name?.trim();
   const profileName = name || account?.email || "Hồ sơ khách hàng";
   const initials = name
@@ -61,8 +69,9 @@ export default async function CustomerAccounts({ searchParams }: {
     : account?.email?.slice(0, 1).toLocaleUpperCase("vi") || "KH";
   const hasNext = (id ? history?.length ?? 0 : accounts?.length ?? 0) > accountPageSize;
   const query: Record<string, string> = search ? { q: search } : {};
-  const pageLink = (n: number, orderPage = ordersPage) => `${route}?${new URLSearchParams({
+  const pageLink = (n: number, orderPage = ordersPage, linkPage = linksPage) => `${route}?${new URLSearchParams({
     ...query, ...(id ? { customer: id, listPage: String(listPage) } : {}), page: String(n),
+    ...(id && linkPage > 1 ? { linksPage: String(linkPage) } : {}),
     ...(id && orderPage > 1 ? { ordersPage: String(orderPage) } : {}),
   })}`;
   const listQuery = new URLSearchParams({ ...query, ...(listPage > 1 ? { page: String(listPage) } : {}) });
@@ -83,7 +92,9 @@ export default async function CustomerAccounts({ searchParams }: {
         ) : <h1 className="page-title">Quản lý tài khoản</h1>}
         <AdminMenu active="accounts" />
       </div>
-      {id ? (
+      {id && !account && !orders.length && (!accounts || directory?.incomplete) ? (
+        <p role="alert">Chưa thể kiểm tra hồ sơ khách hàng. Vui lòng tải lại trang.</p>
+      ) : id ? (
         <>
           <section className="converter admin-profile" aria-labelledby="customer-name">
             <div className="admin-profile-identity">
@@ -91,6 +102,7 @@ export default async function CustomerAccounts({ searchParams }: {
               <div>
                 <h1 id="customer-name">{profileName}</h1>
                 {name && account?.email && <p>{account.email}</p>}
+                {!account?.last_login && directory?.linked.has(id) && <p>Đã tạo link · Chưa có thông tin đăng nhập</p>}
               </div>
             </div>
             <div className="admin-profile-details">
@@ -119,6 +131,36 @@ export default async function CustomerAccounts({ searchParams }: {
                 </dl>
               </>
             ) : <p role="alert">Chưa tải được số dư ví. Hãy thử tải lại trang.</p>}
+          </section>
+          <section className="converter admin-account-section report-list" id="shopee-links" aria-labelledby="customer-links">
+            <h2 id="customer-links">Lịch sử tạo link Shopee{links && " (" + links.total + ")"}</h2>
+            {!links ? <p role="status">Chưa tải được lịch sử link Shopee.</p> :
+              links.total === 0 ? <p>Chưa ghi nhận lần tạo link Shopee nào.</p> : (
+                <>
+                  <p className="wallet-note">Mỗi dòng là một lần tạo link, chưa xác nhận khách đã mua hàng.</p>
+                  <div className="report-scroll">
+                    <table aria-labelledby="customer-links">
+                      <thead><tr><th>Thời gian tạo</th><th>Sản phẩm</th><th>SubID Shopee</th></tr></thead>
+                      <tbody>{links.rows.map((row, index) => (
+                        <tr key={index}>
+                          <td><time dateTime={row.created_at.toISOString()}>{time.format(row.created_at)}</time></td>
+                          <td><a className="guide-link" href={row.product_url} target="_blank" rel="noopener noreferrer">Xem #{row.product_url.split("/").pop()}</a></td>
+                          <td><code style={{ whiteSpace: "normal", overflowWrap: "anywhere", userSelect: "all" }}>{row.sub_id}</code></td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                  {(linksPage > 1 || links.total > shopeePageSize) && (
+                    <nav className="order-pagination" aria-label="Phân trang link Shopee">
+                      <span>Trang {linksPage} / {Math.ceil(links.total / shopeePageSize)}</span>
+                      <div>
+                        {linksPage > 1 && <Link className="action secondary-action" prefetch={false} href={pageLink(page, ordersPage, linksPage - 1) + "#shopee-links"}>Trang trước</Link>}
+                        {linksPage * shopeePageSize < links.total && <Link className="action secondary-action" prefetch={false} href={pageLink(page, ordersPage, linksPage + 1) + "#shopee-links"}>Trang sau</Link>}
+                      </div>
+                    </nav>
+                  )}
+                </>
+              )}
           </section>
           <section className="converter admin-account-section report-list" id="purchases" aria-labelledby="customer-purchases">
             <OrderRefresh />
@@ -202,12 +244,13 @@ export default async function CustomerAccounts({ searchParams }: {
         <section className="converter admin-account-section" aria-label="Danh sách tài khoản">
           <form action={route} role="search" className="admin-account-search">
             <div className="withdraw-field">
-              <label htmlFor="customer-search">Tìm theo tên, email hoặc mã khách hàng</label>
-              <input id="customer-search" type="search" name="q" defaultValue={search} maxLength={120} />
+              <label htmlFor="customer-search">Tìm theo tên, email, mã khách hàng, SubID Shopee hoặc mã theo dõi TikTok</label>
+              <CustomerSearch query={search} directory />
             </div>
             <button className="action secondary-action" type="submit">Tìm kiếm</button>
             {search && <Link className="guide-link" href={route}>Xóa bộ lọc</Link>}
           </form>
+          {directory?.incomplete && <p className="wallet-note" role="status">Danh sách khách đã tạo link có thể chưa đầy đủ.</p>}
           {!accounts ? (
             <div className="account-list-feedback">
               <p role="alert">Chưa tải được danh sách tài khoản.</p>
@@ -225,6 +268,7 @@ export default async function CustomerAccounts({ searchParams }: {
                   <div>
                     <Link className="guide-link admin-customer-link" href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}`}>{entry.name || entry.email || "Xem hồ sơ khách hàng"}</Link>
                     {entry.name && entry.email && <p>{entry.email}</p>}
+                    {!entry.last_login && directory?.linked.has(entry.id) && <p>Đã tạo link · Chưa có thông tin đăng nhập</p>}
                     <Link className="guide-link" prefetch={false}
                       href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}#purchases`}>
                       Lịch sử mua sắm{report && ` (${report.ordersByCustomer.get(entry.id)?.length ?? 0})`}

@@ -1,7 +1,10 @@
+import { isShopeeUrl, resolveShopeeProduct } from "./shopee-url";
+import { customerSubId } from "./customer-codes";
+import { shopeeLink, shopeeMockMode } from "./shopee";
 import type { AffiliateConfig, ConvertResult } from "@/types/affiliate";
 import { rioConfig, rioLink, RioLinkError } from "./riohub";
 
-const invalidUrl = "Hãy dán link sản phẩm TikTok Shop. Hiện Ví Vui chỉ hỗ trợ TikTok Shop.";
+const invalidUrl = "Hãy dán link sản phẩm Shopee hoặc TikTok Shop.";
 const partnerError = "Tạm thời chưa tạo được link hoàn tiền. Vui lòng thử lại sau.";
 const configError = "Dịch vụ chuyển đổi chưa được cấu hình đầy đủ.";
 
@@ -37,7 +40,7 @@ export class AffiliateConverter {
   validateUrl(url: string): URL {
     const parsed = httpUrl(url);
     if (!parsed) throw new AffiliateError(invalidUrl, 400);
-    if (parsed.hostname !== "tiktok.com" && !parsed.hostname.endsWith(".tiktok.com")) throw new AffiliateError(invalidUrl, 400);
+    if (!isShopeeUrl(parsed) && parsed.hostname !== "tiktok.com" && !parsed.hostname.endsWith(".tiktok.com")) throw new AffiliateError(invalidUrl, 400);
     parsed.hash = "";
     return parsed;
   }
@@ -45,12 +48,25 @@ export class AffiliateConverter {
   async generateLink(rawInput: string, userId: string): Promise<ConvertResult> {
     // RioHub accepts short TikTok links directly, including vt.tiktok.com.
     const originalUrl = this.validateUrl(this.extractUrl(rawInput)).href;
-    const platform = "tiktok";
-    if (this.config.mockMode) {
-      const link = new URL("https://mock.aff/tiktok");
+    const platform = isShopeeUrl(new URL(originalUrl)) ? "shopee" : "tiktok";
+    const mock = platform === "shopee" ? shopeeMockMode(this.config.mockMode) : this.config.mockMode;
+    if (mock) {
+      const link = new URL("https://mock.aff/" + platform);
       link.searchParams.set("sub1", userId);
       link.searchParams.set("url", originalUrl);
       return { originalUrl, affiliateUrl: link.href, platform, isMock: true };
+    }
+    if (platform === "shopee") {
+      const product = await resolveShopeeProduct(originalUrl).catch(() => {
+        throw new AffiliateError(partnerError, 502);
+      });
+      if (!product) throw new AffiliateError("Không tìm thấy sản phẩm. Hãy dán link đầy đủ từ trang sản phẩm Shopee.", 400);
+      const code = await customerSubId(userId).catch(() => {
+        throw new AffiliateError("Chưa xác nhận được mã khách hàng. Vui lòng thử lại sau.", 503);
+      });
+      const affiliateUrl = shopeeLink(product, code);
+      if (!affiliateUrl) throw new AffiliateError("Dịch vụ Shopee chưa được cấu hình đầy đủ.", 503);
+      return { originalUrl, affiliateUrl, platform, isMock: false };
     }
     const config = rioConfig();
     if (!config) throw new AffiliateError(configError, 503);

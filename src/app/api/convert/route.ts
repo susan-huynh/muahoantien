@@ -1,4 +1,5 @@
 import { AffiliateConverter, AffiliateError } from "@/lib/affiliate";
+import { recordShopeeLink } from "@/lib/shopee-history";
 import { getCustomer } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import type { ConvertRequest } from "@/types/affiliate";
@@ -34,6 +35,11 @@ export async function POST(request: Request) {
     const mockMode = process.env.MOCK_MODE?.trim().toLowerCase() !== "false";
     const converter = new AffiliateConverter({ mockMode });
     const result = await converter.generateLink(body.url, customer.cashbackId);
+    if (result.platform === "shopee" && !result.isMock) {
+      await recordShopeeLink(customer.cashbackId, result.affiliateUrl).catch(() => {
+        throw new AffiliateError("Chưa lưu được lịch sử link Shopee. Vui lòng thử lại sau.", 503);
+      });
+    }
     return Response.json({ ...result, accountLinked: !result.isMock });
   } catch (error) {
     if (error instanceof AffiliateError) {

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { pastedShopeeLink } from "@/lib/shopee-url";
 import { PLATFORM_NAMES as platforms, type ConvertRequest, type ConvertResult } from "@/types/affiliate";
 import { LoginForm, pendingLink, type LoginOptions } from "./dang-nhap/login-form";
 import { SiteHeader } from "./site-header";
@@ -29,7 +30,7 @@ function Icon({ name, className }: { name: keyof typeof iconPaths; className?: s
   );
 }
 
-export function Converter({ signedIn, options }: { signedIn: boolean; options: LoginOptions }) {
+export function Converter({ signedIn, options, shopeeEnabled }: { shopeeEnabled: boolean; signedIn: boolean; options: LoginOptions }) {
   const [input, setInput] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
@@ -72,6 +73,10 @@ export function Converter({ signedIn, options }: { signedIn: boolean; options: L
       return;
     }
 
+    if (!shopeeEnabled && pastedShopeeLink(url)) {
+      setError("Ví Vui chưa được cấu hình để gắn mã khách hàng vào link Shopee.");
+      return;
+    }
     if (!signedIn) {
       dialog.current?.showModal();
       return;
@@ -160,10 +165,10 @@ export function Converter({ signedIn, options }: { signedIn: boolean; options: L
             <div className="hero-text">
               <div className="intro">
                 <h1 id="page-title">Mua sắm thả ga, <span>tiền về vui ví.</span></h1>
-                <p className="intro-copy">Dán link sản phẩm TikTok Shop để tạo link hoàn tiền. Theo dõi đơn hàng và tiền hoàn trong Tài khoản.</p>
+                <p className="intro-copy">{shopeeEnabled ? "Dán link Shopee để tạo link tự động. Với TikTok Shop, bấm “Lấy link hoàn tiền”." : "Dán link sản phẩm TikTok Shop để tạo link hoàn tiền."} Theo dõi đơn TikTok Shop và tiền hoàn trong Tài khoản.</p>
                 <p className="marketplaces">
                   Sàn được hỗ trợ
-                  <strong>{platforms.tiktok}</strong>
+                  <strong>{shopeeEnabled && "Shopee · "}{platforms.tiktok}</strong>
                 </p>
                 <a href="#cach-su-dung" className="guide-link mobile-guide">Cách sử dụng</a>
               </div>
@@ -190,7 +195,14 @@ export function Converter({ signedIn, options }: { signedIn: boolean; options: L
                       aria-describedby={error ? "convert-error" : undefined}
                       placeholder="https://…"
                       value={input}
-                      onChange={(event) => { setInput(event.target.value); resetFeedback(); }}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setInput(value);
+                        resetFeedback();
+                        if ((event.nativeEvent as InputEvent).inputType === "insertFromPaste" && pastedShopeeLink(value)) {
+                          void convertLink(value.trim());
+                        }
+                      }}
                     />
                   </div>
                   {error && <p className="error-message" id="convert-error" role="alert"><Icon name="info" />{error}</p>}
@@ -218,6 +230,9 @@ export function Converter({ signedIn, options }: { signedIn: boolean; options: L
                       </div>
                       {result.isMock && <span className="mock-label">Chế độ thử nghiệm</span>}
                     </div>
+                    {result.platform === "shopee" && (
+                      <p className="result-context">Ví Vui chưa tự động cập nhật đơn và tiền hoàn Shopee.</p>
+                    )}
                     <code id="affiliate-url">{result.affiliateUrl}</code>
                     {result.isMock && <p className="mock-note">Link thử nghiệm chỉ dùng để kiểm tra. Nút Mua ngay sẽ mở link gốc.</p>}
                     <div className="result-actions">
