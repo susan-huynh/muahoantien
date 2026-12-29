@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCustomer, isWalletAdmin } from "@/lib/auth";
-import { awaitingApproval, getOrderImages, getDashboardOrderReport, orderKey, orderSource, orderStatusLabels as statuses } from "@/lib/order-history";
+import { awaitingApproval, getOrderImages, getAdminOrderReport, orderKey, orderSource, orderStatusLabels as statuses } from "@/lib/order-history";
 import { orderSyncDisabled } from "@/lib/order-sync-policy";
 import { OrderRefresh } from "../order-refresh";
 import { OrderThumbnail } from "../order-thumbnail";
@@ -37,7 +37,7 @@ export default async function Dashboard({ searchParams }: {
   const status = typeof params.status === "string" && Object.hasOwn(statuses, params.status) ? params.status : "";
   const platform = typeof params.platform === "string" && Object.hasOwn(PLATFORM_NAMES, params.platform) ? params.platform : "";
   const [report, directory] = await Promise.all([
-    getDashboardOrderReport().catch(() => null),
+    getAdminOrderReport().catch(() => null),
     isCustomerTrackingId(search) ? customerDirectory(1, search).catch(() => null) : null,
   ]);
   const match = directory?.accounts?.find(account => account.id === search);
@@ -102,7 +102,7 @@ export default async function Dashboard({ searchParams }: {
       {match ? (
         <p className="wallet-note">
           <Link className="guide-link" href={`/quan-tri/tai-khoan?customer=${match.id}`} prefetch={false}>
-            Xem hồ sơ {match.name || match.email || await displayCustomerCode(match.id)}
+            Xem hồ sơ {match.name || match.email || await displayCustomerCode(match.id, true)}
           </Link>
           {report && !orders.length && " · Không có đơn phù hợp với bộ lọc hiện tại."}
         </p>

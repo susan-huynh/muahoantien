@@ -318,13 +318,9 @@ async function savedCredits(customerId: string | undefined, liveIds: string[]) {
   return result?.rows ?? [];
 }
 
-// Only the authenticated admin dashboard requests provider statuses.
-export function getDashboardOrderReport() {
-  return buildOrderReport(undefined, false);
-}
-
-export function getSavedOrderReport(customerId?: string) {
-  return buildOrderReport(customerId, true);
+// Both admin pages check the viewer before requesting the same cached report.
+export function getAdminOrderReport(customerId?: string) {
+  return buildOrderReport(customerId, false);
 }
 
 async function buildOrderReport(customerId: string | undefined, storedOnly: boolean) {
@@ -373,7 +369,7 @@ async function buildOrderReport(customerId: string | undefined, storedOnly: bool
 
 export async function getOrderHistory(customerId: string): Promise<History> {
   if (!isCustomerTrackingId(customerId)) return { kind: "unavailable" };
-  const report = await getSavedOrderReport(customerId);
+  const report = await buildOrderReport(customerId, true);
   if (!report) return { kind: "unavailable" };
   const { ordersByCustomer, ...metadata } = report;
   return { kind: "available", orders: ordersByCustomer.get(customerId) ?? [], ...metadata };

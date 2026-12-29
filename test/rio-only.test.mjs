@@ -41,16 +41,22 @@ function fixture() {
   const history = load("./order-history");
   const customer = "mht_" + "a".repeat(32);
   const tag = load("./tiktok-attribution").createTrackingTag(customer).replace(".", "-");
-  return { env, orders, requests, history, customer, tag, saved };
+  return { env, orders, requests, history, customer, tag, saved, tracking: load("./tiktok-attribution") };
 }
 
 const endpoint = "https://riohub.vn/api/v1/partner/tiktok/affiliate/orders";
 
-test("dashboard checks the session before requesting any provider data", async () => {
-  const text = readFileSync(new URL("../src/app/quan-tri/page.tsx", import.meta.url), "utf8");
+function adminPage(path, deps) {
+  const text = readFileSync(new URL("../src/app/quan-tri/" + path, import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(text, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   });
+  const exports = {};
+  runInNewContext(outputText, { exports, URLSearchParams, require: id => deps[id] ?? {} });
+  return params => exports.default({ searchParams: Promise.resolve(params) });
+}
+
+test("both admin pages check the session before requesting any provider data", async () => {
   for (const customer of [null, { cashbackId: "ordinary" }]) {
     let calls = 0;
     const deps = {
@@ -59,17 +65,17 @@ test("dashboard checks the session before requesting any provider data", async (
         redirect(path) { throw Error("redirect " + path); },
         notFound() { throw Error("not found"); },
       },
-      "@/lib/order-history": { getDashboardOrderReport: async () => { calls++; } },
+      "@/lib/order-history": { getAdminOrderReport: async () => { calls++; } },
     };
-    const exports = {};
-    runInNewContext(outputText, { exports, require: id => deps[id] ?? {} });
-    await assert.rejects(exports.default({ searchParams: Promise.resolve({ rio: "1" }) }),
-      customer ? /not found/ : /redirect \/dang-nhap/);
+    for (const path of ["page.tsx", "tai-khoan/page.tsx"]) {
+      await assert.rejects(adminPage(path, deps)({ customer: "mht_" + "b".repeat(32) }),
+        customer ? /not found/ : /redirect \/dang-nhap/);
+    }
     assert.equal(calls, 0);
   }
 });
 
-test("only the dashboard loads RioHub statuses, even after a customer requests the former live mode", async () => {
+test("admin reports load verified statuses while personal history stays stored-only", async () => {
   const { history, orders, customer, tag, saved, requests } = fixture();
   const row = { sub_id: tag, sku_id: "7", create_time: 1798000000, currency: "VND",
     status: 2, settlement_status: "SETTLED", payment_status: "SETTLED", actual_commission: "1000" };
@@ -86,9 +92,8 @@ test("only the dashboard loads RioHub statuses, even after a customer requests t
   assert.equal(stored.orders.length, 1);
   assert.equal(stored.orders[0].merchant, "archive");
   assert.equal((await history.getOrderHistory(customer, false)).orders.length, 1);
-  await history.getSavedOrderReport();
   assert.deepEqual(requests, []);
-  const admin = await history.getDashboardOrderReport();
+  const admin = await history.getAdminOrderReport();
   const visible = admin.ordersByCustomer.get(customer);
   assert.equal(visible.length, 5);
   assert.deepEqual(Object.fromEntries(visible.map(o => [o.id, history.orderStatusLabels[o.status]])), {
@@ -102,6 +107,52 @@ test("only the dashboard loads RioHub statuses, even after a customer requests t
   assert.deepEqual(Array.from(snapshot.credits, c => [c.order_id, c.amount]), [["1", 800], ["3", 0], ["5", 0]]);
 });
 
+test("account counts and profiles match the dashboard without wallet credits or cross-account leaks", async () => {
+  const { history, orders, customer, tag, tracking, requests } = fixture();
+  const other = "mht_" + "b".repeat(32);
+  const row = { sub_id: tag, sku_id: "7", create_time: 1798000000, currency: "VND",
+    status: 3, settlement_status: "REFUNDED" };
+  orders.push({ ...row, order_id: "10001" }, { ...row, order_id: "10002" },
+    { ...row, order_id: "10003", status: 1, settlement_status: "TO_SETTLE",
+      sub_id: tracking.createTrackingTag(other).replace(".", "-") },
+    { ...row, order_id: "10004", sub_id: "" });
+  const dashboard = await history.getAdminOrderReport();
+  assert.equal(dashboard.ordersByCustomer.get(customer).length, 2);
+  assert.equal(dashboard.ordersByCustomer.get(other).length, 1);
+
+  // Render the account page's text without mounting unrelated UI components.
+  const text = (_, props) => [props.children].flat(Infinity).filter(Boolean).join("");
+  const accounts = adminPage("tai-khoan/page.tsx", {
+    "react/jsx-runtime": { jsx: text, jsxs: text },
+    "@/lib/auth": { getCustomer: async () => ({ cashbackId: "admin" }), isWalletAdmin: id => id === "admin" },
+    "@/lib/order-history": history,
+    "@/lib/order-sync-policy": { orderSyncDisabled: () => true },
+    "@/lib/tiktok-attribution": tracking,
+    "@/lib/customer-code": { customerCodeSearchTerm: value => value },
+    "@/lib/customer-directory": {
+      customerDirectory: async (page, id, search, buyers) => ({
+        accounts: buyers.map(key => ({ id: key, name: key, last_login: new Date() })), linked: new Set(),
+      }),
+    },
+    "@/lib/customer-accounts": { accountPageSize: 25, listCustomerWithdrawalHistory: async () => [] },
+    "@/lib/shopee-history": { shopeeHistory: async () => ({ total: 0 }) },
+    "@/lib/wallet": { readWalletReview: async () => null },
+    "@/types/affiliate": { PLATFORM_NAMES: { tiktok: "TikTok Shop" } },
+  });
+  const list = await accounts({});
+  assert.match(list, /Lịch sử mua sắm \(2\)/);
+  assert.match(list, /Lịch sử mua sắm \(1\)/);
+  const detail = await accounts({ customer });
+  assert.match(detail, /10001TikTok ShopHoàn trả/);
+  assert.match(detail, /10002TikTok ShopHoàn trả/);
+  assert.doesNotMatch(detail, /10003|10004/);
+  const second = await accounts({ customer: other });
+  assert.match(second, /10003TikTok ShopChờ duyệt/);
+  assert.doesNotMatch(second, /10001|10002|10004/);
+  assert.equal((await history.getOrderHistory(customer)).orders.length, 0);
+  assert.deepEqual(requests, [endpoint]);
+});
+
 test("one unverified SKU blocks the whole order in either row order", async () => {
   const { history, orders, customer, tag } = fixture();
   const row = { sub_id: tag, sku_id: "1", order_id: "42", create_time: 1798000000,
@@ -109,7 +160,7 @@ test("one unverified SKU blocks the whole order in either row order", async () =
   orders.push(row, { ...row, sku_id: "2", status: 1, sub_id: "" });
   for (let i = 0; i < 2; i++) {
     assert.equal((await history.getWalletOrderSnapshot(true)).credits.length, 0);
-    assert.equal((await history.getDashboardOrderReport()).ordersByCustomer.has(customer), false);
+    assert.equal((await history.getAdminOrderReport()).ordersByCustomer.has(customer), false);
     orders.reverse();
   }
 });

@@ -7,7 +7,9 @@ import { shopeeHistory, shopeePageSize } from "@/lib/shopee-history";
 import { customerDirectory } from "@/lib/customer-directory";
 import { adminSearchTerm } from "@/lib/customer-codes";
 import { customerCodeSearchTerm } from "@/lib/customer-code";
-import { getOrderHistory, getSavedOrderReport, orderKey, orderSource, ORDER_HISTORY_DAYS, orderStatusLabels } from "@/lib/order-history";
+import { awaitingApproval, getAdminOrderReport, getOrderImages, orderKey, orderSource, ORDER_HISTORY_DAYS, orderStatusLabels } from "@/lib/order-history";
+import { orderSyncDisabled } from "@/lib/order-sync-policy";
+import { OrderRefresh } from "../../order-refresh";
 import { OrderThumbnail } from "../../order-thumbnail";
 import { isCustomerTrackingId } from "@/lib/tiktok-attribution";
 import { readWalletReview } from "@/lib/wallet";
@@ -41,25 +43,26 @@ export default async function CustomerAccounts({ searchParams }: {
   const page = pageNumber(params.page);
   const listPage = pageNumber(params.listPage);
   const search = typeof params.q === "string" ? await adminSearchTerm(params.q.trim().slice(0, 120)) : "";
-  const report = id ? null : await getSavedOrderReport().catch(() => null);
+  const report = await getAdminOrderReport(id).catch(() => null);
   const buyerIds = Array.from(report?.ordersByCustomer.keys() ?? []);
   const linksPage = pageNumber(params.linksPage);
-  const [links, directory, wallet, history, purchases] = await Promise.all([
+  const [links, directory, wallet, history] = await Promise.all([
     id ? shopeeHistory(id, linksPage).catch(() => null) : null,
     customerDirectory(page, id ?? (isCustomerTrackingId(search) ? search : undefined),
       id || isCustomerTrackingId(search) ? "" : search, buyerIds).catch(() => null),
     id ? readWalletReview(id, false).catch(() => null) : null,
     id ? listCustomerWithdrawalHistory(id, page).catch(() => null) : null,
-    id ? getOrderHistory(id).catch(() => null) : null,
   ]);
   const accounts = directory?.accounts;
-  const orders = purchases?.kind === "available" ? purchases.orders : [];
+  const orders = id ? report?.ordersByCustomer.get(id) ?? [] : [];
   const orderPages = Math.max(1, Math.ceil(orders.length / accountPageSize));
   const ordersPage = Math.min(pageNumber(params.ordersPage), orderPages);
   const orderOffset = (ordersPage - 1) * accountPageSize;
   const visibleOrders = orders.slice(orderOffset, orderOffset + accountPageSize);
+  const images = await getOrderImages(visibleOrders);
   const account = accounts?.[0];
-  if (id && accounts && !account && !orders.length && !directory.incomplete) notFound();
+  const incomplete = !report || report.partial || report.stale;
+  if (id && accounts && !account && !orders.length && !directory.incomplete && !incomplete) notFound();
   const name = account?.name?.trim();
   const profileName = name || account?.email || "Hồ sơ khách hàng";
   const initials = name
@@ -78,6 +81,7 @@ export default async function CustomerAccounts({ searchParams }: {
 
   return (
     <>
+    {!orderSyncDisabled() && <OrderRefresh />}
     <SiteHeader signedIn />
     <main className="account-main member-main admin-main wrap" id="main-content" tabIndex={-1}>
       <div className="page-toolbar">
@@ -91,7 +95,7 @@ export default async function CustomerAccounts({ searchParams }: {
         ) : <h1 className="page-title">Quản lý tài khoản</h1>}
         <AdminMenu active="accounts" />
       </div>
-      {id && !account && !orders.length && (!accounts || directory?.incomplete) ? (
+      {id && !account && !orders.length && (!accounts || directory?.incomplete || incomplete) ? (
         <p role="alert">Chưa thể kiểm tra hồ sơ khách hàng. Vui lòng tải lại trang.</p>
       ) : id ? (
         <>
@@ -165,20 +169,20 @@ export default async function CustomerAccounts({ searchParams }: {
             <div className="page-toolbar">
               <h2 id="customer-purchases">Lịch sử mua sắm</h2>
               <Link href={`/quan-tri?days=${ORDER_HISTORY_DAYS}&q=${id}`} prefetch={false} className="guide-link">
-                Xem trạng thái trên Dashboard
+                Xem biểu đồ và bộ lọc
               </Link>
             </div>
-            {purchases?.kind !== "available" ? (
+            {!report ? (
               <p role="alert">Chưa tải được lịch sử mua sắm. Hãy thử tải lại trang.</p>
             ) : (
               <>
                 <p className="wallet-note">
-                  {purchases.simulation && "Dữ liệu mô phỏng · "}
+                  {report.simulation && "Dữ liệu mô phỏng · "}
                   {orders.length} đơn trong {ORDER_HISTORY_DAYS} ngày gần đây
-                  {purchases.updatedAt !== null && ` · Cập nhật lúc ${time.format(purchases.updatedAt)}`}
+                  {report.updatedAt !== null && ` · Cập nhật lúc ${time.format(report.updatedAt)}`}
                 </p>
-                {purchases.stale && <p role="status">Đang hiển thị dữ liệu từ lần đồng bộ thành công gần nhất.</p>}
-                {!purchases.simulation && <p className="wallet-note">Chỉ hiển thị đơn đã ghi có vào ví.</p>}
+                {report.stale && <p role="status">Đang hiển thị báo cáo gần nhất.</p>}
+                {report.partial && <p role="status">Báo cáo chưa đầy đủ. Một số đơn có thể chưa hiển thị.</p>}
                 {orders.length > 0 && (
                   <div className="report-scroll">
                     <table aria-labelledby="customer-purchases">
@@ -190,12 +194,12 @@ export default async function CustomerAccounts({ searchParams }: {
                       <tbody>
                         {visibleOrders.map(order => (
                           <tr key={orderKey(order)}>
-                            <td><OrderThumbnail image={order.image ?? undefined} name={order.productName} /></td>
+                            <td><OrderThumbnail image={images.get(orderKey(order))} name={order.productName} /></td>
                             <td>{order.date ? <time dateTime={order.date}>{order.date.split("-").reverse().join("/")}</time> : "—"}</td>
                             <td><code>{order.id}</code></td>
                             <td>{PLATFORM_NAMES[order.platform]}{orderSource(order) && <small>{orderSource(order)}</small>}</td>
                             <td><span className="order-status" data-status={order.status}>{orderStatusLabels[order.status]}</span></td>
-                            <td>{order.cashback === null ? "Đang cập nhật" : money.format(order.cashback)}</td>
+                            <td>{awaitingApproval(order.status) && <small>Dự kiến</small>}{order.cashback === null ? "Đang cập nhật" : money.format(order.cashback)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -248,6 +252,14 @@ export default async function CustomerAccounts({ searchParams }: {
             <button className="action secondary-action" type="submit">Tìm kiếm</button>
             {search && <Link className="guide-link" href={route}>Xóa bộ lọc</Link>}
           </form>
+          <p className="wallet-note" role="status">
+            {!report ? "Chưa tải được số đơn theo tài khoản." : <>
+              Số đơn trong {ORDER_HISTORY_DAYS} ngày gần đây
+              {report.updatedAt !== null && ` · Cập nhật lúc ${time.format(report.updatedAt)}`}
+              {report.stale && " · Đang dùng báo cáo gần nhất"}
+              {report.partial && " · Báo cáo chưa đầy đủ"}
+            </>}
+          </p>
           {directory?.incomplete && <p className="wallet-note" role="status">Danh sách khách đã tạo link có thể chưa đầy đủ.</p>}
           {!accounts ? (
             <div className="account-list-feedback">
@@ -269,7 +281,7 @@ export default async function CustomerAccounts({ searchParams }: {
                     {!entry.last_login && directory?.linked.has(entry.id) && <p>Đã tạo link · Chưa có thông tin đăng nhập</p>}
                     <Link className="guide-link" prefetch={false}
                       href={`${route}?${new URLSearchParams({ customer: entry.id, ...query, listPage: String(page) })}#purchases`}>
-                      Lịch sử mua sắm{report && ` (${report.ordersByCustomer.get(entry.id)?.length ?? 0})`}
+                      Lịch sử mua sắm{report && (!incomplete || report.ordersByCustomer.has(entry.id)) && ` (${report.ordersByCustomer.get(entry.id)?.length ?? 0})`}
                     </Link>
                   </div>
                   <CustomerCodeLabel id={entry.id} />
