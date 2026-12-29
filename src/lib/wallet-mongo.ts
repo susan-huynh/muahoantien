@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Long } from "mongodb";
+import { Long, type ClientSession } from "mongodb";
 import { mongoBalances, mongoWalletTransaction, openMongoWallet, reconcileMongo, resolveMongoWithdrawal,
   type MongoWallet, type OrderSnapshot, type Withdrawal } from "./mongo-wallet-store";
 import { bankKey, decryptBankDetails, encryptBankDetails, type BankDetails } from "./wallet-bank";
@@ -35,18 +35,28 @@ export async function syncMongoWalletOrders(snapshot: OrderSnapshot) {
   });
 }
 
-export async function readMongoWallet(customerId: string, snapshot: OrderSnapshot | null) {
+export async function readMongoWallet(customerId: string, snapshot: OrderSnapshot | null, readOnly = false) {
   try {
     const db = database();
     if (!db) return null;
     const simulation = localWalletSimulationCustomer() === customerId;
-    return await mongoWalletTransaction(db, async (session, state) => {
-      if (!state.ready) return null;
-      if (snapshot) await reconcileMongo(db, session, snapshot, state.checked_at);
+    const read = async (session: ClientSession) => {
       const totals = await mongoBalances(db, session, customerId, simulation);
       const rows = await db.withdrawals.find({ customer_id: customerId, ...(simulation ? {} : { simulation: { $ne: true } }) }, { session, projection: summaryFields })
         .sort({ created_at: -1, _id: -1 }).limit(10).toArray();
-      return { ...totals, withdrawals: rows.map(withdrawalSummary), canWithdraw: Boolean((snapshot || simulation) && bankKey()) };
+      return { ...totals, withdrawals: rows.map(withdrawalSummary), canWithdraw: Boolean((readOnly || snapshot || simulation) && bankKey()) };
+    };
+    if (readOnly) {
+      // mongoWalletTransaction increments the shared revision even without a snapshot.
+      return await db.client.withSession(session => session.withTransaction(async () => {
+        const state = await db.state.findOne({ _id: "wallet", ready: true }, { session });
+        return state ? read(session) : null;
+      }, { readConcern: { level: "snapshot" } }));
+    }
+    return await mongoWalletTransaction(db, async (session, state) => {
+      if (!state.ready) return null;
+      if (snapshot) await reconcileMongo(db, session, snapshot, state.checked_at);
+      return read(session);
     });
   } catch {
     return null;

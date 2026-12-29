@@ -4,6 +4,7 @@ import { walletPool } from "./wallet-db";
 import { bankKey, decryptBankDetails, encryptBankDetails, type BankDetails } from "./wallet-bank";
 import { getCustomer, isWalletAdmin } from "./auth";
 import { getWalletOrderSnapshot } from "./order-history";
+import { orderSyncDisabled } from "./order-sync-policy";
 import { listMongoWithdrawals, mongoBackendSelected, readMongoWallet, readMongoWalletReview, requestMongoWithdrawal, reviewMongoWithdrawal, syncMongoWalletOrders } from "./wallet-mongo";
 import { localWalletSimulationCustomer } from "./wallet-simulation";
 
@@ -74,6 +75,7 @@ async function balances(client: PoolClient, customerId: string) {
 }
 
 export async function syncWalletOrders() {
+  if (orderSyncDisabled()) return false;
   const snapshot = await getWalletOrderSnapshot(true);
   if (!snapshot) return false;
   if (mongoBackendSelected()) return syncMongoWalletOrders(snapshot);
@@ -87,11 +89,12 @@ export async function syncWalletOrders() {
 }
 
 export async function readWallet(customerId: string) {
-  if (mongoBackendSelected()) return readMongoWallet(customerId, await getWalletOrderSnapshot());
+  const readOnly = orderSyncDisabled();
+  if (mongoBackendSelected()) return readMongoWallet(customerId, readOnly ? null : await getWalletOrderSnapshot(), readOnly);
   const db = walletPool();
   if (!db) return null;
   try {
-    const snapshot = await getWalletOrderSnapshot();
+    const snapshot = readOnly ? null : await getWalletOrderSnapshot();
     return await transaction(db, async (client, checkedAt, frozen) => {
       if (snapshot && !frozen) await reconcile(client, snapshot, checkedAt);
       const totals = await balances(client, customerId);
@@ -99,8 +102,9 @@ export async function readWallet(customerId: string) {
         SELECT id, amount, bank_last4, status, created_at, approved_at FROM wallet_withdrawals
         WHERE customer_id = $1 ORDER BY created_at DESC, id DESC LIMIT 10
       `, [customerId]);
-      return { ...totals, withdrawals, canWithdraw: Boolean(!frozen && snapshot && bankKey()) };
-    });
+      // An explicit withdrawal still requires a fresh snapshot in requestWithdrawal.
+      return { ...totals, withdrawals, canWithdraw: Boolean(!frozen && (readOnly || snapshot) && bankKey()) };
+    }, readOnly);
   } catch {
     return null;
   }

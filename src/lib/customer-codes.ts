@@ -52,9 +52,12 @@ export async function adminSearchTerm(input: string) {
   return (await customerForCode(code)) ?? code;
 }
 
-export async function displayCustomerCode(id: string) {
+export async function displayCustomerCode(id: string, readOnly = false) {
   try {
-    const code = await customerSubId(id);
+    const code = !readOnly ? await customerSubId(id) : mongoBackendSelected()
+      ? (await database()?.customerCodes.findOne({ _id: id }))?.code
+      : (await walletPool()?.query("SELECT code FROM customer_codes WHERE customer_id=$1", [id]))?.rows[0]?.code;
+    if (!code) return "Chưa có mã";
     return "MHT-" + code.slice(3, 11) + "-" + code.slice(11);
   } catch {
     return formatCustomerSearch(id);

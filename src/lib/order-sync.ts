@@ -1,13 +1,14 @@
 import { orderReportSource, refreshDemoOrderHistory } from "./order-history";
 import { syncWalletOrders } from "./wallet";
 import { warmCustomerDirectory } from "./customer-directory";
+import { orderSyncDisabled } from "./order-sync-policy";
 
 const runtime = globalThis as typeof globalThis & { mhtOrderSyncStarted?: boolean };
 
 export function startOrderSync() {
   const source = orderReportSource();
   const setting = process.env.ORDER_SYNC_INTERVAL_SECONDS?.trim();
-  if (!source || runtime.mhtOrderSyncStarted || setting === "0") return;
+  if (!source || runtime.mhtOrderSyncStarted || orderSyncDisabled()) return;
 
   const minimum = source === "demo" ? 10 : 120;
   const configured = Number(setting);

@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { awaitingApproval, getOrderHistory, getOrderImages, orderKey, ORDER_HISTORY_DAYS, orderSource, orderStatusLabels } from "@/lib/order-history";
+import { awaitingApproval, getOrderHistory, getOrderImages, orderKey, ORDER_HISTORY_DAYS, orderReportSource, orderSource, orderStatusLabels } from "@/lib/order-history";
 import { PLATFORM_NAMES } from "@/types/affiliate";
 import { OrderThumbnail } from "../order-thumbnail";
+import { orderSyncDisabled } from "@/lib/order-sync-policy";
 
 const PAGE_SIZE = 12;
 const DAY_MS = 86_400_000;
@@ -44,7 +45,8 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
   requestedPage: number;
   requestedMonth?: string;
 }) {
-  const history = await getOrderHistory(customerId);
+  const storedOnly = orderSyncDisabled() && orderReportSource() !== "demo";
+  const history = await getOrderHistory(customerId, storedOnly);
   const months = historyMonths();
   const selectedMonth = months.find(({ value }) => value === requestedMonth);
 
@@ -67,12 +69,12 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
   const page = Math.min(requestedPage, totalPages);
   const offset = (page - 1) * PAGE_SIZE;
   const orders = filteredOrders.slice(offset, offset + PAGE_SIZE);
-  const images = await getOrderImages(orders);
+  const images = storedOnly ? new Map<string, string>() : await getOrderImages(orders);
 
   return (
     <>
       <p className="order-footnote">
-        {history.updatedAt === null ? "Chưa có lần đồng bộ đầy đủ." : (
+        {storedOnly ? "Đang tắt đồng bộ. Chỉ hiển thị đơn đã lưu có tiền hoàn được duyệt." : history.updatedAt === null ? "Chưa có lần đồng bộ đầy đủ." : (
           <>Cập nhật{history.simulation ? " mô phỏng" : ""} lần cuối lúc <time dateTime={new Date(history.updatedAt).toISOString()}>{updatedLabel.format(history.updatedAt)}</time>.</>
         )}
       </p>
@@ -87,7 +89,7 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
       {history.stale && (
         <p className="order-state order-notice" role="status">Đang hiển thị đơn từ lần đồng bộ thành công gần nhất.</p>
       )}
-      {history.partial && (
+      {history.partial && !storedOnly && (
         <p className="order-state order-notice" role="status">Lịch sử đơn hàng đang cập nhật. Một số đơn có thể chưa hiển thị.</p>
       )}
       {orders.length ? (
@@ -126,10 +128,10 @@ export async function OrderHistory({ customerId, requestedPage, requestedMonth }
         </>
       ) : (
         <div className="order-state">
-          <p className="order-state-title">{history.partial ? "Chưa thấy đơn trong phần đã tải" : selectedMonth ? "Chưa có đơn hàng trong tháng này" : "Chưa có đơn hàng được ghi nhận"}</p>
+          <p className="order-state-title">{storedOnly ? "Chưa có đơn đã lưu trong khoảng thời gian này" : history.partial ? "Chưa thấy đơn trong phần đã tải" : selectedMonth ? "Chưa có đơn hàng trong tháng này" : "Chưa có đơn hàng được ghi nhận"}</p>
           {selectedMonth ? (
             <Link prefetch={false} href={pageHref(1)} className="action secondary-action">Xem tất cả các tháng</Link>
-          ) : (
+          ) : storedOnly ? null : (
             <p>Nếu bạn đã đặt hàng, đơn sẽ tự hiện khi TikTok Shop gửi dữ liệu về giao dịch qua link của bạn.</p>
           )}
           {!selectedMonth && !history.partial && <Link href="/" className="action secondary-action">Tạo link hoàn tiền</Link>}

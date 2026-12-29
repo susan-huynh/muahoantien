@@ -506,18 +506,18 @@ async function savedCredits(customerId: string | undefined, liveIds: string[]) {
   return result?.rows ?? [];
 }
 
-export async function getOrderReport(customerId?: string) {
+export async function getOrderReport(customerId?: string, storedOnly = false) {
   const source = orderReportSource();
   if (source === "demo") {
     const latest = await reportCaches.demo.refresh(readDemoReport);
     const { report, updatedAt, stale } = reportCaches.demo.display(latest);
     return report ? { ordersByCustomer: report.ordersByCustomer, partial: report.partial, stale, updatedAt, simulation: true } : null;
   }
-  const report = await getLiveReport(false, true);
+  const report = storedOnly ? null : await getLiveReport(false, true);
   const liveOrders = customerId ? report?.ordersByCustomer.get(customerId) : undefined;
   const liveIds = liveOrders?.map(order => walletOrderKey(orderKey(order))) ?? [];
   const credits = await savedCredits(customerId, liveIds).catch(() => null);
-  if (!report && !credits?.length) return null;
+  if (!report && (!credits || (!storedOnly && !credits.length))) return null;
   // Keep archived credits out of the live reconciliation snapshot.
   const ordersByCustomer = new Map<string, MarketplaceOrder[]>();
   const known = new Set(report?.disputed);
@@ -549,9 +549,9 @@ export async function getOrderReport(customerId?: string) {
   return { ordersByCustomer, partial: !report || report.partial || !credits, stale: report?.stale ?? false, updatedAt: report?.checkedAt ?? null, simulation: false };
 }
 
-export async function getOrderHistory(customerId: string): Promise<History> {
+export async function getOrderHistory(customerId: string, storedOnly = false): Promise<History> {
   if (!isCustomerTrackingId(customerId)) return { kind: "unavailable" };
-  const report = await getOrderReport(customerId);
+  const report = await getOrderReport(customerId, storedOnly);
   if (!report) return { kind: "unavailable" };
   const { ordersByCustomer, ...metadata } = report;
   return { kind: "available", orders: ordersByCustomer.get(customerId) ?? [], ...metadata };

@@ -13,6 +13,7 @@ import { OrderHistory } from "./order-history";
 import { OrderRefresh } from "../order-refresh";
 import { WalletPanel } from "./wallet-panel";
 import { SiteHeader } from "../site-header";
+import { orderSyncDisabled } from "@/lib/order-sync-policy";
 
 export const metadata: Metadata = { title: "Tài khoản | Ví Vui", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export default async function AccountPage({
             </Suspense>
           ),
           "lich-su-don": <section className="converter order-card" id="lich-su-don" aria-labelledby="orders-title" tabIndex={-1}>
-            <OrderRefresh />
+            {!orderSyncDisabled() && <OrderRefresh />}
             <header className="converter-head order-card-header">
               <h2 id="orders-title">Lịch sử đơn hàng</h2>
               <p>{ORDER_HISTORY_DAYS} ngày gần đây</p>
@@ -50,7 +51,7 @@ export default async function AccountPage({
               <OrderHistory customerId={customer.cashbackId} requestedPage={ordersPage}
                 requestedMonth={typeof params.ordersMonth === "string" ? params.ordersMonth : undefined} />
             </Suspense>
-            <p className="order-footnote">Trang tự cập nhật khi đang mở. Đơn được duyệt sẽ được hoàn {cashbackPercent()}% hoa hồng thực tế. Tiền dự kiến có thể thay đổi khi đối soát.</p>
+            <p className="order-footnote">{!orderSyncDisabled() && "Trang tự cập nhật khi đang mở. "}Đơn được duyệt sẽ được hoàn {cashbackPercent()}% hoa hồng thực tế. Tiền dự kiến có thể thay đổi khi đối soát.</p>
           </section>,
           "thong-tin-tai-khoan": <section className="converter member-profile" id="thong-tin-tai-khoan" aria-labelledby="profile-title" tabIndex={-1}>
             <div className="profile-cover" aria-hidden="true" />
@@ -58,7 +59,7 @@ export default async function AccountPage({
               <ProfileAvatar name={displayName} image={customer.image} />
               <h2 id="profile-title">{displayName}</h2>
               {customer.email && <p>{customer.email}</p>}
-              <p>Mã khách hàng <code>{await displayCustomerCode(customer.cashbackId)}</code></p>
+              <p>Mã khách hàng <code>{await displayCustomerCode(customer.cashbackId, orderSyncDisabled())}</code></p>
               <nav className="account-links" aria-label="Tiện ích tài khoản">
                 <Link className="action primary-action" href="/ho-tro">Hỗ trợ đơn hàng</Link>
                 {isWalletAdmin(customer.cashbackId) && <Link className="action secondary-action" href="/quan-tri" prefetch={false}>Quản trị</Link>}

@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { getServerSession, type NextAuthOptions } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Facebook from "next-auth/providers/facebook";
-import { authenticate } from "./members";
+import { authenticate, ensureReferralMember } from "./members";
+import { orderSyncDisabled } from "./order-sync-policy";
 import GoogleProvider from "next-auth/providers/google";
 import { customerSubId } from "./customer-codes";
 import { recordCustomerLogin } from "./customer-accounts";
@@ -79,6 +80,9 @@ export const authOptions: NextAuthOptions = {
         await recordCustomerLogin(cashbackId, token.name ?? null, token.email ?? "").catch(() => {
           console.warn("Could not record customer login");
         });
+        if (orderSyncDisabled() && account.provider !== "credentials") {
+          await ensureReferralMember(cashbackId).catch(() => console.warn("Could not initialize referral code"));
+        }
       }
       return token;
     },

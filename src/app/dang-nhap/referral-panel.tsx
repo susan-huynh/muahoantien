@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { getCustomer } from "@/lib/auth";
 import { applyReferral, referralInfo } from "@/lib/members";
 import { ReferralForm } from "./referral-form";
+import { orderSyncDisabled } from "@/lib/order-sync-policy";
 
 async function redeem(previous: string, fields: FormData) {
   "use server";
@@ -18,7 +19,7 @@ async function redeem(previous: string, fields: FormData) {
 }
 
 export async function ReferralPanel({ customerId }: { customerId: string }) {
-  const info = await referralInfo(customerId).catch(() => null);
+  const info = await referralInfo(customerId, orderSyncDisabled()).catch(() => null);
   if (!info) return <p>Mã giới thiệu tạm thời chưa khả dụng.</p>;
   return (
     <section className="invite">

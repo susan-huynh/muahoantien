@@ -63,7 +63,7 @@ function newCode() {
   return randomBytes(5).toString("hex").toUpperCase();
 }
 
-export async function referralInfo(id: string) {
+export async function ensureReferralMember(id: string) {
   let member = await findMember("_id", id);
   if (!member) {
     const entry = { _id: id, code: newCode() };
@@ -75,7 +75,15 @@ export async function referralInfo(id: string) {
       if (!member) throw error;
     }
   }
-  const members = await storage();
+  return member;
+}
+
+export async function referralInfo(id: string, readOnly = false) {
+  const members = readOnly ? collection() : await storage();
+  const member = !readOnly ? await ensureReferralMember(id) : members
+    ? await members.findOne({ _id: id })
+    : (await walletPool()?.query<Member>('SELECT code, "invitedBy" FROM vivui_members WHERE _id=$1', [id]))?.rows[0];
+  if (!member) return null;
   const total = members ? await members.countDocuments({ invitedBy: member.code })
     : Number((await walletPool()!.query('SELECT count(*) FROM vivui_members WHERE "invitedBy"=$1', [member.code])).rows[0].count);
   return { code: member.code, invitedBy: member.invitedBy, total };
